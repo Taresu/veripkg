@@ -13,307 +13,230 @@ __     __ _____  ____   ___  ____   _  __  ____
 [![Go Reference](https://pkg.go.dev/badge/github.com/Taresu/veripkg.svg)](https://pkg.go.dev/github.com/Taresu/veripkg)
 [![Go version](https://img.shields.io/github/go-mod/go-version/Taresu/veripkg)](https://go.dev/doc/install)
 [![License: MIT](https://img.shields.io/github/license/Taresu/veripkg)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue)](#platform-support)
+[![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue)](#2-requirements-platforms--installation)
 
-**Verify the files you download by hand — before you run them as root.**
+**Verify out-of-band downloads (`install.sh`, bootstrap `.deb`/`.rpm`, tarballs) before running them — and know honestly what that check proves.**
+Single static pure-Go binary (`CGO_ENABLED=0`, zero runtime dependencies, no `gpg` required).
 
-`veripkg` is a small, dependency-free CLI that checks a downloaded file
-(bootstrap `.deb`/`.rpm`, `install.sh`, AppImage, tarball) against a **trusted**
-expected value, and tells you *honestly* how much that check is worth.
-
-It exists to close one specific, real gap — and it refuses to lie to you about
-the rest.
-
-**Contents:** [Why it matters](#why-this-matters-the-honest-version) ·
-[Trust tiers](#trust-tiers--printed-on-every-run) ·
-[Requirements](#requirements) · [Platform support](#platform-support) ·
-[Install](#install) · [Usage](#usage) · [FAQ](#faq)
+[Security Model & Architecture](docs/SECURITY.md) · [AI Agents Guide](docs/AI_AGENTS.md) · [Technical References](docs/REFERENCES.md)
 
 ---
 
-## Why this matters (the honest version)
+## At a Glance
 
-Your package manager already protects you *most* of the time. When you
-`apt install` or `dnf install` from a configured repository, the package is
-verified against a **GPG-signed index** automatically. Tampered packages fail
-that check and never install. **veripkg does not try to replace this, and you
-don't need it for normal repo installs.**
+### Trust Tiers & Exit Codes
 
-But look at how real software actually asks you to install it:
+`veripkg` never prints an unqualified `✓` and never falls back silently from a failed signature to a pinned hash:
+
+| Tier | Proven Guarantee | Exit |
+|---|---|---|
+| `VERIFIED (signed)` | SHA-256 matched a `SHA256SUMS` whose OpenPGP detached signature verified against an explicitly trusted key. | `0` |
+| `VERIFIED (pinned hash)` | Matched a 64-hex SHA-256 hash recorded earlier (integrity only; authenticity depends on pin origin). | `0` |
+| `UNVERIFIED` | No independent trusted source, failed/revoked/expired signature, or `--min-tier` violation. | `2` |
+
+Exit code `1` indicates an operational error (missing file, bad flags, HTTP/network failure, invalid fingerprint). Add `--json` for machine-readable output.
+
+### Commands
+
+| Command | Purpose |
+|---|---|
+| `veripkg verify <file> [flags]` | Verify a local file against `--sums`/`--sig` or `--hash` (no `<file>` re-checks `veripkg.json`). |
+| `veripkg pin <name> <file> [flags]` | Verify first, then save the trusted entry to `veripkg.json`. |
+| `veripkg trust-key <file-or-https-url>` | Trust an OpenPGP public key (remote URLs require `--expect-fingerprint`). |
+| `veripkg untrust-key <fingerprint>` | Remove a trusted key by full fingerprint (`40`/`64` hex chars). |
+| `veripkg keys` | List trusted keys, UIDs, expiration, and revocation status. |
+| `veripkg version` | Print CLI version. |
+
+### Quickstart
 
 ```bash
-# The pattern that has no automatic protection:
-curl -fsSL https://get.example.com/install.sh | bash
-wget https://downloads.example.com/app.deb && sudo dpkg -i app.deb
-```
-
-Every one of these fetches code **outside** the package manager and often runs
-it **as root** — with *zero* automatic integrity or authenticity checking. This
-is the single biggest unguarded step in day-to-day Linux usage, on every distro.
-That is the gap veripkg fills.
-
-### The catch most "checksum tools" ignore
-
-You've seen instructions like:
-
-> Verify the download: `echo "0b14e715… file.deb" | sha256sum --check -`
-
-Here's the uncomfortable truth: **if the hash comes from the same page as the
-file, it protects you against a corrupted download — not against an attacker.**
-Whoever can swap the file can swap the hash next to it. A green checkmark there
-is *reassuring* but not *secure*.
-
-veripkg is built around that truth. **It will not show a "verified" result
-unless the expected value came from a source independent of the download.**
-
----
-
-## Trust tiers — printed on every run
-
-veripkg never gives you an unqualified ✓. Every result states exactly what was
-proven:
-
-| Tier | What it means | Protects against |
-|------|---------------|------------------|
-| **VERIFIED (signed)** | File's hash was in a `SHA256SUMS` whose **GPG signature** verified against a key **you explicitly trusted**. | Corruption **and** tampering. Real authenticity. |
-| **VERIFIED (pinned hash)** | File matched a hash **you recorded earlier**. | Corruption, and tampering **only if your pinned hash came from a trustworthy source**. |
-| **UNVERIFIED** | No independent trusted source. **Exit code 2.** | Nothing. veripkg refuses to pretend otherwise. |
-
-This labeling *is* the product. The hashing is easy; being honest about what a
-check does and does not prove is the point.
-
----
-
-## What you actually get
-
-- **Real protection for the unprotected step** — the manual downloads and
-  `curl | bash` installers your package manager never sees.
-- **Genuine authenticity when upstream supports it** — pure-Go OpenPGP
-  verification of signed `SHA256SUMS`, so you learn *who* signed a file, not
-  just that its bytes are intact.
-- **Honesty by design** — no false confidence. A same-origin hash is treated as
-  UNVERIFIED, because that's what it is.
-- **Repeatable & CI-friendly** — pin a verified file once, then re-check it
-  forever with a single idempotent command and a clean exit code.
-- **Runs everywhere, installs nothing** — a single static binary with no `gpg`,
-  no Python, and no runtime dependencies (details in
-  [Platform support](#platform-support)).
-
----
-
-## Requirements
-
-- **Just running it — nothing.** `veripkg` is a single static binary with no
-  runtime dependencies. In particular, **no [GnuPG](https://gnupg.org/) install
-  is required** — OpenPGP signature verification is built in. Grab a
-  [prebuilt binary](https://github.com/Taresu/veripkg/releases) and run it.
-- **Installing with `go install` or building from source —**
-  [Go](https://go.dev/doc/install) **1.23 or newer**
-  ([downloads](https://go.dev/dl/)), required by the crypto dependencies.
-- **Optional, for the examples —** [`curl`](https://curl.se/docs/) or `wget` to
-  fetch files, checksums, and keys.
-
-## Platform support
-
-The binaries are **pure-Go and statically linked** (`CGO_ENABLED=0`), so a single
-Linux binary is **not tied to any base distribution** — the same file runs on
-glibc- and musl-based systems alike, and in minimal containers with no libc.
-
-| OS | Architectures | Notes |
-|----|---------------|-------|
-| **Linux** | `amd64`, `arm64`, `arm` (v7) | Distro-agnostic: Debian/Ubuntu, Fedora/RHEL, Arch, and Alpine (musl) all run the same static binary. |
-| **macOS** | `amd64` (Intel), `arm64` (Apple Silicon) | |
-| **Windows** | — | Not built (out of scope for now). |
-
-Prebuilt binaries for every row above are attached to each
-[release](https://github.com/Taresu/veripkg/releases).
-
----
-
-## Install
-
-Download the static binary for your architecture from
-[Releases](https://github.com/Taresu/veripkg/releases),
-or install with Go:
-
-```bash
-go install github.com/Taresu/veripkg/cmd/veripkg@latest
-```
-
-> If `veripkg` then reports `command not found`, Go's bin directory isn't on your
-> `PATH` — see [Troubleshooting](#troubleshooting-go-install) just below.
-
-Or build from source:
-
-```bash
-go build -o veripkg ./cmd/veripkg
-sudo mv veripkg /usr/local/bin/
-```
-
-### Troubleshooting `go install`
-
-- **`veripkg: command not found` after `go install`** — the binary installed
-  fine, but Go's bin directory isn't on your `PATH`. It lives at
-  `$(go env GOPATH)/bin` (usually `~/go/bin`). Add it:
-
-  ```bash
-  echo 'export PATH="$PATH:$(go env GOPATH)/bin"' >> ~/.bashrc
-  source ~/.bashrc
-  veripkg version
-  ```
-
-- **`requires go >= 1.23.0; switching to go1.x`** — expected, not an error. Our
-  crypto dependencies require Go 1.23, so Go auto-manages a newer toolchain. To
-  avoid the download entirely, install Go 1.23+ or use a
-  [prebuilt release binary](https://github.com/Taresu/veripkg/releases).
-
-## Usage
-
-There are three ways to verify — strongest first — and veripkg always prints
-which tier you actually got.
-
-### Strongest: signed SHA256SUMS
-
-Many projects publish a `SHA256SUMS` plus a detached GPG signature. Trust the
-signing key once (confirm its fingerprint against an independent source — the
-project's website over HTTPS, a keyserver, a second machine), then verify:
-
-```bash
+# 1. Trust the upstream signing key (or pass --expect-fingerprint <40-hex> for HTTPS URLs)
 veripkg trust-key upstream-signing-key.asc
-# → trusted key ABCD… ; confirm this fingerprint out-of-band.
 
+# 2. Verify a downloaded artifact against signed SHA256SUMS
 veripkg verify app-1.2.3.tar.gz \
+  --min-tier signed \
+  --key <40-hex-fingerprint> \
   --sums https://example.com/SHA256SUMS \
   --sig  https://example.com/SHA256SUMS.asc
-# ✓ VERIFIED (signed)  app-1.2.3.tar.gz
 ```
 
-#### Worked example: HashiCorp Terraform
+---
 
-A real, reproducible run. Terraform publishes a GPG-signed `SHA256SUMS`, signed
-by HashiCorp's release **subkey** under their published primary key:
+## Deep Dives
+
+<details>
+<summary><strong>1. Why it exists &amp; How it works</strong></summary>
+
+`apt`/`dnf` verify repository packages automatically via signed indexes, but manual fetches (`curl | bash`, bootstrap `.deb`/`.rpm`, release tarballs) bypass that protection. Meanwhile, pasting a SHA-256 hash from the same download page only catches corruption — anyone who swaps the binary can swap the hash. `veripkg` keeps the pure, I/O-free tier decision logic (`internal/verify`) isolated from `fetcher`, `hasher`, `sumsfile`, `pgp` (pure-Go `ProtonMail/go-crypto`), `keystore`, and `manifest`.
+
+<details>
+<summary>Deep dive: Why not verify the .deb/.rpm signature directly? (3 trust anchors)</summary>
+
+1. **Repo signature** (`InRelease` / `Release.gpg`, repo key): what `apt`/`dnf` check automatically (`veripkg` does not duplicate this).
+2. **Inline package signature** (`dpkg-sig --verify`, package key): legacy mechanism often signed with a different key than the repo (`veripkg` does not do this).
+3. **Detached signature over checksums** (`SHA256SUMS` + `.asc`/`.sig`): what `veripkg`'s `VERIFIED (signed)` tier checks.
+
+Full details (including the ProtonVPN bootstrap `.deb` case): [docs/SECURITY.md](docs/SECURITY.md).
+
+</details>
+
+<details>
+<summary>Honest limitations &amp; invariants</summary>
+
+- **No silent downgrade:** a failed `--sums`/`--sig` verification always exits `2`, even if `--hash` or a manifest hash is present.
+- **No magic origin detection:** a `--hash` pin is only as trustworthy as where you obtained it; use `--min-tier signed` to forbid hash-only pins.
+- **Scope in v0.x:** detached OpenPGP over `SHA256SUMS` + SHA-256 pins. Pair with `gh attestation verify` for Sigstore / GitHub Attestations.
+- **TOCTOU:** download and verify inside a private `0700` directory before running as root.
+
+Full threat model: [docs/SECURITY.md](docs/SECURITY.md).
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>2. Requirements, Platforms &amp; Installation</strong></summary>
+
+- **Runtime:** none (static binary; no `gpg`, Python, or libc required).
+- **Build from source:** Go `1.23+`.
+- **Supported platforms:** Linux (`amd64`, `arm64`, `arm` v7 — glibc & musl) and macOS (`amd64`, `arm64`). Windows is out of scope.
+
+```bash
+# Option A: Prebuilt release binary + SLSA build provenance verification
+gh attestation verify veripkg_vX.Y.Z_linux_amd64 --repo Taresu/veripkg
+
+# Option B: Go install
+go install github.com/Taresu/veripkg/cmd/veripkg@latest
+
+# Option C: From source
+go build -o veripkg ./cmd/veripkg && sudo mv veripkg /usr/local/bin/
+```
+
+<details>
+<summary>Troubleshooting go install &amp; PATH</summary>
+
+- **`veripkg: command not found` after `go install`:** add `$(go env GOPATH)/bin` (usually `~/go/bin`) to your `PATH`:
+
+```bash
+echo 'export PATH="$PATH:$(go env GOPATH)/bin"' >> ~/.bashrc
+source ~/.bashrc
+veripkg version
+```
+
+- **`requires go >= 1.23.0; switching to go1.x`:** normal Go toolchain auto-management when building from source on older Go installs.
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>3. Commands, Flags &amp; Examples</strong></summary>
+
+Key flags: `--sums`, `--sig`, `--key <40/64-hex-fpr>`, `--hash <64-hex>`, `--name <sums-entry>`, `--min-tier signed|pinned`, `--expect-fingerprint <40/64-hex-fpr>`, `--allow-multi`, `--allow-http`, `--manifest`, `--config`, `--json`. Remote URLs require `https://` by default, and `https://` → `http://` redirects are always blocked.
+
+<details>
+<summary>Signed example: HashiCorp Terraform (signing subkey)</summary>
 
 ```bash
 V=1.9.8 ; B=https://releases.hashicorp.com/terraform/$V
 
-# Trust HashiCorp's key once (confirm the fingerprint at hashicorp.com/security).
-curl -sO https://www.hashicorp.com/.well-known/pgp-key.txt
-veripkg trust-key pgp-key.txt
-# → trusted key C874011F0AB405110D02105534365D9472D7468F
+curl -fsSLO https://www.hashicorp.com/.well-known/pgp-key.txt
+veripkg trust-key \
+  --expect-fingerprint C874011F0AB405110D02105534365D9472D7468F \
+  pgp-key.txt
 
-curl -sO $B/terraform_${V}_linux_amd64.zip
-curl -sO $B/terraform_${V}_SHA256SUMS
-curl -sO $B/terraform_${V}_SHA256SUMS.sig
+curl -fsSLO "$B/terraform_${V}_linux_amd64.zip"
+curl -fsSLO "$B/terraform_${V}_SHA256SUMS"
+curl -fsSLO "$B/terraform_${V}_SHA256SUMS.sig"
 
-veripkg verify terraform_${V}_linux_amd64.zip \
-  --sums terraform_${V}_SHA256SUMS \
-  --sig  terraform_${V}_SHA256SUMS.sig \
+veripkg verify "terraform_${V}_linux_amd64.zip" \
+  --min-tier signed \
+  --sums "terraform_${V}_SHA256SUMS" \
+  --sig  "terraform_${V}_SHA256SUMS.sig" \
   --key  C874011F0AB405110D02105534365D9472D7468F
-# ✓ VERIFIED (signed)  terraform_1.9.8_linux_amd64.zip
-#     matched signed sums (key C874011F0AB405110D02105534365D9472D7468F)
 ```
 
-Change one byte of the zip and the same command exits `2` with a hash mismatch —
-the check is real, not decorative.
+</details>
 
-### Fallback: pinned hash (e.g. the ProtonVPN case)
-
-When upstream only prints a bare hash (no signed sums), record it as a pin. Get
-the hash from the most independent source you can, then:
+<details>
+<summary>Pinned-hash fallback: ProtonVPN bootstrap .deb</summary>
 
 ```bash
 veripkg verify protonvpn-stable-release_1.0.8_all.deb \
   --hash 0b14e71586b22e498eb20926c48c7b434b751149b1f2af9902ef1cfe6b03e180
-# ✓ VERIFIED (pinned hash)   (integrity vs. your pin only)
 ```
 
-### Repeatable: pin once, re-check forever
+</details>
+
+<details>
+<summary>Repeatable CI workflow: pin &amp; re-check veripkg.json</summary>
 
 ```bash
-veripkg pin protonvpn app.deb --hash 0b14e715…   # writes veripkg.json
-veripkg verify                                    # re-checks everything; exit 0/2
+veripkg pin my-app app-1.2.3.tar.gz \
+  --sums https://example.com/SHA256SUMS \
+  --sig  https://example.com/SHA256SUMS.asc \
+  --key  0123456789ABCDEF0123456789ABCDEF01234567
+
+# Idempotent re-check (enforces at least the tier stored when pinned; exit 0/2/1)
+veripkg verify --json
 ```
 
-Drop `veripkg verify` into CI or a provisioning script to catch a silently
-changed artifact.
+</details>
 
-### Exit codes
+<details>
+<summary>Key lifecycle: trust-key, keys, untrust-key &amp; revocations</summary>
 
-| Code | Meaning |
-|------|---------|
-| `0` | Verified (a passing trust tier) |
-| `2` | Unverified / refused |
-| `1` | Operational error (bad flags, missing file, network) |
+```bash
+veripkg trust-key --expect-fingerprint <40-hex> https://example.com/key.asc
+veripkg keys                         # shows fingerprints, UIDs, expiry, [REVOKED]/[EXPIRED]
+veripkg untrust-key <40-hex>         # removes a trusted key
+```
 
-Add `--json` to any command for machine-readable output.
+Importing a revocation certificate for an already-trusted key records the revocation in the keystore so future verifications fail explicitly.
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>4. Using veripkg with AI Coding Agents (2026 Reality Check)</strong></summary>
+
+**Do agent harnesses already protect installations?** No. Harnesses (`Claude Code`, `Codex`, `Cursor`, etc.) sandbox *execution* (`bubblewrap`/Seatbelt) and ask for prompt approvals — they do not verify cryptographic provenance. In a 2026 empirical audit of 1,920 trials ([arXiv:2609.07754](https://arxiv.org/abs/2609.07754)), coding assistants inspected provenance/safety signals in only **0.5%** of installs and ran a verification command in **0%**.
+
+**How `veripkg` helps:** as a deterministic CLI policy gate (`--json`, `--min-tier signed`, `--key <40-hex-fpr>`, exit `0`/`2`) for out-of-band downloads.
+**Hard rule:** humans own `trust-key` / `--expect-fingerprint` out-of-band; agents must never trust newly fetched keys autonomously.
+
+<details>
+<summary>Drop-in policy snippet for AGENTS.md / CLAUDE.md</summary>
+
+```markdown
+- Never pipe remote install scripts directly into a shell (`curl ... | bash`).
+- Download artifacts into a private `0700` directory and verify with:
+  `veripkg verify --json --min-tier signed --key <HUMAN_40_HEX_FPR> --sums <URL> --sig <URL> <FILE>`
+  (or `gh attestation verify <FILE> --repo <OWNER/REPO>` for GitHub-attested releases).
+- Execute only when verification exits `0`. Never run `veripkg trust-key` without a human-supplied `--expect-fingerprint`.
+```
+
+</details>
+
+Full analysis & safe wrapper pattern: [docs/AI_AGENTS.md](docs/AI_AGENTS.md).
+
+</details>
+
+<details>
+<summary><strong>5. Technical References &amp; Standards</strong></summary>
+
+- **Research & Meta-Analyses:** [Shan (2026) — arXiv:2609.07754](https://arxiv.org/abs/2609.07754) · [Spracklen et al. (USENIX Security '25)](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen) · [Ladisa et al. (IEEE S&P 2023)](https://doi.org/10.1109/SP46215.2023.10179304) · [Ohm et al. (DIMVA 2020)](https://doi.org/10.1007/978-3-030-52683-2_2) · [Thompson (CACM 1984)](https://doi.org/10.1145/358198.358210)
+- **Specs & Frameworks:** [RFC 9580 (OpenPGP)](https://www.rfc-editor.org/rfc/rfc9580.html) · [FIPS 180-4 (SHA-256)](https://doi.org/10.6028/NIST.FIPS.180-4) · [SLSA](https://slsa.dev/) · [Sigstore](https://www.sigstore.dev/) · [NIST SP 800-161r1](https://doi.org/10.6028/NIST.SP.800-161r1) · [NIST SP 800-218 (SSDF)](https://doi.org/10.6028/NIST.SP.800-218) · [MITRE ATT&CK T1195](https://attack.mitre.org/techniques/T1195/)
+- **Government & Advisories:** [ENISA Threat Landscape](https://www.enisa.europa.eu/publications/threat-landscape-for-supply-chain-attacks) · [UK ICO (2024)](https://ico.org.uk/media/about-the-ico/documents/4029486/learning-from-the-mistakes-of-others-retrospective-review.pdf) · [NCSC NZ](https://www.ncsc.govt.nz/protect-your-organisation/supply-chain-cyber-security-in-safe-hands/)
+
+Full annotated bibliography: [docs/REFERENCES.md](docs/REFERENCES.md).
+
+</details>
 
 ---
 
-## Honest limitations
-
-- **It doesn't replace your package manager.** Repo installs are already
-  verified; use veripkg for out-of-band downloads.
-- **A pinned hash is only as trustworthy as where you got it.** veripkg makes
-  the trust level explicit; it can't make a same-origin hash trustworthy.
-- **It can't verify what upstream doesn't publish.** No signed sums and no
-  independent hash means an honest UNVERIFIED.
-- **Trusting a key is your decision.** veripkg records and reuses your choice
-  and shows fingerprints; confirming a fingerprint is genuine is on you.
-
-## FAQ
-
-### Why not just verify the downloaded `.deb`/`.rpm`'s own GPG signature?
-
-Because that's a different thing than most people think, and it's often the
-*wrong* thing to check. There are **three distinct trust anchors**, each with
-its own key:
-
-1. **Repo signature** (`InRelease` / `Release.gpg`) — signed with the **repo
-   key**. This is what `apt`/`dnf` verify automatically on every install, and it
-   covers each package transitively (signed release index → package hashes).
-2. **Inline package signature** (`dpkg-sig --verify`) — a signature embedded
-   *inside* the `.deb`, signed with a separate **package key**. This mechanism is
-   old, rarely used, and is **not** how modern package managers verify anything.
-3. **Detached signature over a checksums file** (`SHA256SUMS` + `.asc`) — what
-   veripkg's **VERIFIED (signed)** tier uses.
-
-ProtonVPN's install page makes this concrete:
-
-> Please don't try to check the GPG signature of the release package itself
-> (`dpkg-sig --verify`). Our internal release process is split into several
-> parts. The release package is signed with a GPG key, and the repo is signed
-> with another GPG key, so the keys don't match.
-
-That's a warning about mechanism **#2 vs #1** — don't verify the package's inline
-signature and expect its key to match the repo key. **veripkg does neither #1 nor
-#2.** It verifies a *detached signature over a checksums file* (#3), or a pinned
-hash. So the thing ProtonVPN tells you not to do simply isn't what veripkg does —
-its effectiveness is unaffected.
-
-This is exactly why veripkg is explicit about *which* artifact it verifies against
-*which* key: a naive "verify the package's signature" tool would hit these
-mismatched keys and either error out or print something misleading.
-
-### So how should I verify the ProtonVPN bootstrap `.deb`?
-
-ProtonVPN publishes only a bare hash for it (no signed `SHA256SUMS`), so the
-**VERIFIED (pinned hash)** tier is the right and only option — see the pinned-hash
-example above. That bootstrap package's job is a one-time trust-establishment step
-(it installs the repo config and repo signing key); from then on, `apt`'s repo
-signature (#1) protects everything else. That first out-of-band fetch is precisely
-where a pinned-hash check adds the most value — ideally with the hash sourced
-independently of the download page.
-
-## How it works
-
-The design keeps the one security-critical decision isolated from everything
-else. It's a single Go binary of small, independently-testable parts: `hasher`
-(SHA-256), `sumsfile` (SHA256SUMS parsing), `pgp` (pure-Go OpenPGP signature
-checking), `keystore` (explicit trusted keys), `fetcher` (local/`file://`/https),
-and `manifest` (pinned entries) — all feeding `verify`, the **I/O-free trust-tier
-decision logic** at the core, which has dedicated tests for every path that can
-emit a VERIFIED result.
-
 ## License
 
-MIT.
+[MIT](LICENSE)

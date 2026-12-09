@@ -8,3 +8,6 @@ veripkg.json
 # Editor / OS cruft
 *.swp
 .DS_Store
+
+# Local research PDFs (curated canonical links live in docs/REFERENCES.md)
+/references/

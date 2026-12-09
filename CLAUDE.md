@@ -20,7 +20,7 @@ go test -run TestSignedTierEndToEnd ./cmd/veripkg/   # run one test
 go vet ./... && gofmt -l .          # vet + list unformatted files (gofmt -w . to fix)
 ```
 
-There is no external lint/CI config yet; `go vet` + `gofmt` are the checks.
+There are CI checks in `.github/workflows/ci.yml` running `gofmt`, `go vet`, `go test -race`, `golangci-lint`, and `govulncheck`.
 
 ## The core invariant (do not weaken)
 
@@ -47,18 +47,19 @@ security-critical path is unit-testable in isolation.
 - `cmd/veripkg/verifyone.go` — the orchestrator (`verifyOne`) that wires I/O
   around `internal/verify`: resolves the local file, hashes it, fetches sums/sig,
   checks the signature against the keystore, then calls the pure decision
-  functions. Precedence: signed tier is attempted first; a `--hash` pin is only a
-  fallback when signing material is absent or the signed attempt refuses.
+  functions. Precedence: signed verification never silently downgrades to a
+  pinned hash on failure; `--min-tier signed` refuses pinned-hash results, and
+  `--key` requires a full 40/64-char fingerprint.
   Operational failures return an `error` (exit 1); tier outcomes return a
   `verify.Result` (exit 0/2).
 - Supporting I/O units, each with one job: `internal/hasher` (SHA-256),
   `internal/sumsfile` (SHA256SUMS parsing + base-name lookup fallback),
   `internal/pgp` (detached-signature verification, armored or binary),
   `internal/keystore` (explicitly trusted keys on disk; a key is trusted only
-  after `trust-key`), `internal/fetcher` (local / `file://` / `https`, with size
-  cap + timeout), `internal/manifest` (pinned entries for idempotent re-check).
+  after `trust-key`, and removable via `untrust-key`), `internal/fetcher` (local / `file://` / `https`, with size
+  cap, timeout, and HTTPS-by-default/anti-downgrade checks), `internal/manifest` (pinned entries for idempotent re-check).
 - `cmd/veripkg/*.go` — thin CLI: `main.go` dispatch, `cmd_verify.go`,
-  `cmd_pin.go`, `cmd_keys.go` (trust-key + keys), `output.go` (human + `--json`).
+  `cmd_pin.go`, `cmd_keys.go` (trust-key + untrust-key + keys), `output.go` (human + `--json`).
 
 ### Three trust anchors (why this is not "verify the package's GPG signature")
 
