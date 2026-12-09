@@ -44,11 +44,24 @@ I/O-free decision logic (`internal/verify`) is separated from orchestration/I/O
   fixtures (no committed `testdata/`); `cmd/veripkg/integration_test.go` drives
   the CLI in-process via `run(args, stdout, stderr)`.
 
-## Commit conventions
+## Git, Atomic Commits & SemVer 2.0.0
 
-- **Conventional Commits** (`feat:`, `fix:`, `docs:`, `test:`, `chore:`,
-  `refactor:`, `ci:`; scopes like `feat(cli):` welcome).
-- **Atomic**: one self-contained logical change per commit; each commit builds.
+- **Atomic Conventional Commits**: `<type>(<scope>): <imperative summary>` (`feat`, `fix`, `docs`, `test`, `chore`, `refactor`, `ci`). One logical change per commit; every commit builds and passes `go test -race ./...`, `go vet ./...`, and `gofmt -l .`.
+- **Never mix in the same commit**:
+  1. Structural refactor or rename
+  2. Behavior change (`feat` / `fix`)
+  3. Dependency or lockfile updates (`go.mod`, `go.sum`, Actions SHAs — keep Dependabot PRs isolated)
+  4. Bulk formatting
+- **Safe agent Git hygiene**:
+  - Never run `git add -A` or `git add .` blindly; inspect `git status` and `git diff` and stage explicit file paths.
+  - Never run `git commit --amend` or `git push --force` unless explicitly requested (preserves immutable checkpoints and provenance).
+  - Use `git worktree` when multiple agents work on the repo concurrently so uncommitted edits never bleed across commits.
+  - Out-of-scope issues discovered while working go in a separate commit or are reported at the end — never folded into an unrelated commit.
+- **Strict [SemVer 2.0.0](https://semver.org/)**:
+  - `fix:`, `perf:`, `docs:`, `chore:`, `ci:` → `PATCH` (`0.x.Z`)
+  - `feat:` → `MINOR` (`0.Y.0`)
+  - `feat!:`, `fix!:`, or `BREAKING CHANGE:` → `MINOR` while `0.y.z`; `MAJOR` once `>= 1.0.0`
+  - Never create or push a release tag (`vX.Y.Z`) until all CI checks (`test`, `lint`, `vulncheck`) are green on `main`.
 
 See `CONTRIBUTING.md` for the full workflow.
 
