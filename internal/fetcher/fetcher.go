@@ -5,6 +5,7 @@ package fetcher
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,20 +17,34 @@ import (
 )
 
 // MaxBytes caps any single fetch. Sums files, signatures and keys are tiny;
-// this guards against a hostile endpoint streaming forever. Local files (the
-// artifact being verified) are read via ReadFileCapped with a larger cap.
+// this guards against a hostile endpoint streaming forever.
 const MaxBytes = 32 << 20 // 32 MiB
 
 // DefaultTimeout bounds network fetches.
 const DefaultTimeout = 30 * time.Second
 
-// Fetch returns the contents of ref. Plain paths and file:// URLs read from
-// disk; http/https are downloaded with a timeout and size cap. Intended for
-// small control files (sums, signatures, keys).
+// Options controls network fetching behavior.
+type Options struct {
+	AllowHTTP  bool
+	HTTPClient *http.Client // optional override (e.g. for tests); nil uses hardened defaults
+}
+
+// Fetch returns the contents of ref using secure defaults (HTTPS required for
+// remote URLs). Plain paths and file:// URLs read from disk.
 func Fetch(ctx context.Context, ref string) ([]byte, error) {
+	return FetchWithOptions(ctx, ref, Options{})
+}
+
+// FetchWithOptions returns the contents of ref with explicit options.
+func FetchWithOptions(ctx context.Context, ref string, opts Options) ([]byte, error) {
 	switch scheme(ref) {
-	case "http", "https":
-		return fetchHTTP(ctx, ref)
+	case "http":
+		if !opts.AllowHTTP {
+			return nil, fmt.Errorf("refusing insecure http:// URL %q (use https://, or pass --allow-http to override)", ref)
+		}
+		return fetchHTTP(ctx, ref, opts)
+	case "https":
+		return fetchHTTP(ctx, ref, opts)
 	case "file":
 		u, err := url.Parse(ref)
 		if err != nil {
@@ -58,7 +73,7 @@ func LocalPath(ref string) (string, bool) {
 	}
 }
 
-func fetchHTTP(ctx context.Context, ref string) ([]byte, error) {
+func fetchHTTP(ctx context.Context, ref string, opts Options) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, DefaultTimeout)
 	defer cancel()
 
@@ -66,7 +81,8 @@ func fetchHTTP(ctx context.Context, ref string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	client := buildHTTPClient(opts)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("fetching %s: %w", ref, err)
 	}
@@ -84,15 +100,58 @@ func fetchHTTP(ctx context.Context, ref string) ([]byte, error) {
 	return data, nil
 }
 
+func buildHTTPClient(opts Options) *http.Client {
+	redirectPolicy := func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return fmt.Errorf("stopped after 10 redirects")
+		}
+		if len(via) > 0 && strings.EqualFold(via[len(via)-1].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
+			return fmt.Errorf("refusing https to %s downgrade redirect", req.URL.Scheme)
+		}
+		if !opts.AllowHTTP && !strings.EqualFold(req.URL.Scheme, "https") {
+			return fmt.Errorf("refusing redirect to non-https URL %q", req.URL.String())
+		}
+		return nil
+	}
+
+	if opts.HTTPClient != nil {
+		cp := *opts.HTTPClient
+		orig := cp.CheckRedirect
+		cp.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if err := redirectPolicy(req, via); err != nil {
+				return err
+			}
+			if orig != nil {
+				return orig(req, via)
+			}
+			return nil
+		}
+		return &cp
+	}
+
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	return &http.Client{
+		Transport:     tr,
+		CheckRedirect: redirectPolicy,
+	}
+}
+
 func readFile(path string, max int64) ([]byte, error) {
-	fi, err := os.Stat(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	if fi.Size() > max {
+	defer func() { _ = f.Close() }()
+
+	data, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > max {
 		return nil, fmt.Errorf("%s exceeds %d bytes", filepath.Base(path), max)
 	}
-	return os.ReadFile(path)
+	return data, nil
 }
 
 func scheme(ref string) string {
