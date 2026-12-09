@@ -99,7 +99,7 @@ Full threat model: [docs/SECURITY.md](docs/SECURITY.md).
 <summary><strong>2. Requirements, Platforms &amp; Installation</strong></summary>
 
 - **Runtime:** none (static binary; no `gpg`, Python, or libc required).
-- **Build from source:** Go `1.23+`.
+- **Build from source:** Go `1.26+`.
 - **Supported platforms:** Linux (`amd64`, `arm64`, `arm` v7 — glibc & musl) and macOS (`amd64`, `arm64`). Windows is out of scope.
 
 ```bash
@@ -124,7 +124,7 @@ source ~/.bashrc
 veripkg version
 ```
 
-- **`requires go >= 1.23.0; switching to go1.x`:** normal Go toolchain auto-management when building from source on older Go installs.
+- **`requires go >= 1.26.0; switching to go1.x`:** normal Go toolchain auto-management when building from source on older Go installs.
 
 </details>
 
