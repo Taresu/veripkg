@@ -22,7 +22,7 @@
         <span>veripkg</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
-        <a href="#playground">Playground</a>
+        <a href="#verifier">Live Verifier</a>
         <a href="#trust-contract">Trust model</a>
         <a href="#install">Install</a>
         <a href="#commands">Commands</a>
@@ -35,20 +35,15 @@
   </header>
 
   <main id="top">
-    <section id="playground" class="hero">
+    <section id="verifier" class="hero">
       <div class="container">
-        <div class="hero-intro">
-          <h1 class="hero-title">Verify out-of-band downloads before running them.</h1>
-          <p class="hero-lead">
-            Your package manager already verifies repo installs. <code>veripkg</code> protects the unprotected step —
-            <code>curl | bash</code> scripts, bootstrap <code>.deb</code>/<code>.rpm</code> files, and release tarballs —
-            and refuses to pretend a same-page hash proves authenticity.
-          </p>
-          <div class="hero-meta-bar">
-            <div class="hero-actions">
-              <a class="btn btn-primary" href="#install">Install v0.4.0</a>
-              <a class="btn btn-secondary" href="https://github.com/Taresu/veripkg" rel="noopener noreferrer">View source on GitHub</a>
-            </div>
+        <div class="hero-bar">
+          <div class="hero-copy">
+            <h1 class="hero-title">Verify out-of-band downloads before running them.</h1>
+            <p class="hero-lead">
+              Your package manager verifies repo installs; <code>veripkg</code> protects the unprotected step —
+              <code>curl | bash</code> scripts, bootstrap packages, and release tarballs — and refuses same-page hashes.
+            </p>
             <ul class="hero-facts">
               <li>Pure Go (CGO_ENABLED=0)</li>
               <li>No system gpg</li>
@@ -56,16 +51,17 @@
               <li>MIT License</li>
             </ul>
           </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#install">Install v0.4.0</a>
+            <a class="btn btn-secondary" href="https://github.com/Taresu/veripkg" rel="noopener noreferrer">GitHub</a>
+          </div>
         </div>
 
-        <div class="pg-shell" aria-label="Live WebAssembly playground">
+        <div class="pg-shell" aria-label="Live WebAssembly Verifier">
           <div class="pg-header-row">
-            <div>
-              <h2 class="pg-subheading">Live WebAssembly Playground</h2>
-              <p class="pg-intro">
-                Runs the real pure-Go engine (<code>internal/verify</code> + <code>openpgp/v2</code> + RFC 9580 ML-DSA)
-                directly in your browser. Edit files, simulate attacks, toggle policies, or drop a local file — nothing is uploaded.
-              </p>
+            <div class="pg-title-group">
+              <h2 class="pg-subheading">Live Verifier</h2>
+              <span class="pg-intro">Pure-Go engine (<code>openpgp/v2</code> + ML-DSA) running client-side — test scenarios or drop a local file.</span>
             </div>
             <div class="pg-engine-bar">
               <span id="pg-status-badge" class="pg-status pg-status-loading">Starting Go WASM...</span>
@@ -73,7 +69,7 @@
             </div>
           </div>
 
-          <div class="pg-presets" role="tablist" aria-label="Live WASM scenarios">
+          <div class="pg-presets" role="tablist" aria-label="Live verification scenarios">
             <button class="pg-preset-btn" type="button" role="tab" data-pg-preset="signed-p384" aria-selected="true">Signed (P-384)</button>
             <button class="pg-preset-btn" type="button" role="tab" data-pg-preset="ed25519-advisory" aria-selected="false">Ed25519 advisory</button>
             <button class="pg-preset-btn" type="button" role="tab" data-pg-preset="pq-mldsa" aria-selected="false">Post-Quantum (ML-DSA v6)</button>
@@ -88,20 +84,24 @@
                 <div class="pg-toggle-row">
                   <label class="pg-check">
                     <input type="checkbox" id="pg-trust-key" checked>
-                    <span>Trust signer key (<code>veripkg trust-key</code>)</span>
+                    <span>Trust key (<code>trust-key</code>)</span>
+                  </label>
+                  <label class="pg-check">
+                    <input type="checkbox" id="pg-use-pin">
+                    <span>Include <code>--hash</code></span>
                   </label>
                   <span id="pg-key-chip" class="pg-key-chip">No key loaded</span>
                 </div>
 
-                <div class="pg-policy-grid">
-                  <label class="pg-field">
+                <div class="pg-policy-row">
+                  <label class="pg-inline-select">
                     <span class="pg-field-label">--min-tier</span>
                     <select id="pg-min-tier" class="pg-select">
                       <option value="pinned">pinned</option>
                       <option value="signed" selected>signed</option>
                     </select>
                   </label>
-                  <label class="pg-field">
+                  <label class="pg-inline-select">
                     <span class="pg-field-label">--crypto-policy</span>
                     <select id="pg-crypto-policy" class="pg-select">
                       <option value="standard">standard</option>
@@ -109,23 +109,17 @@
                       <option value="pq">pq</option>
                     </select>
                   </label>
-                  <label class="pg-check pg-pin-check">
-                    <input type="checkbox" id="pg-use-pin">
-                    <span>Include matching <code>--hash</code></span>
-                  </label>
-                </div>
-
-                <div class="pg-attack-bar">
-                  <span class="pg-field-label">Simulate attack:</span>
-                  <button class="pg-attack-btn" type="button" data-pg-attack="tamper-file">Tamper file (+1 byte)</button>
-                  <button class="pg-attack-btn" type="button" data-pg-attack="tamper-sums">Tamper SHA256SUMS</button>
-                  <button class="pg-attack-btn" type="button" data-pg-attack="corrupt-sig">Corrupt .asc sig</button>
-                  <button class="pg-attack-btn pg-reset-btn" type="button" data-pg-attack="reset">Reset preset</button>
+                  <div class="pg-attack-group">
+                    <button class="pg-attack-btn" type="button" data-pg-attack="tamper-file">+1 byte</button>
+                    <button class="pg-attack-btn" type="button" data-pg-attack="tamper-sums">Tamper sums</button>
+                    <button class="pg-attack-btn" type="button" data-pg-attack="corrupt-sig">Corrupt sig</button>
+                    <button class="pg-attack-btn pg-reset-btn" type="button" data-pg-attack="reset">Reset</button>
+                  </div>
                 </div>
               </div>
 
               <div class="pg-editor-card">
-                <div class="pg-pane-tabs" role="tablist" aria-label="Playground inputs">
+                <div class="pg-pane-tabs" role="tablist" aria-label="Verifier inputs">
                   <button class="pg-pane-tab" type="button" role="tab" data-pg-pane="artifact" aria-selected="true">Artifact</button>
                   <button class="pg-pane-tab" type="button" role="tab" data-pg-pane="sums" aria-selected="false">SHA256SUMS</button>
                   <button class="pg-pane-tab" type="button" role="tab" data-pg-pane="sig" aria-selected="false">Signature (.asc)</button>
@@ -138,26 +132,26 @@
                       <span class="pg-field-label">Filename</span>
                       <input type="text" id="pg-file-name" class="pg-text-input" spellcheck="false" autocomplete="off">
                     </label>
-                    <label class="pg-upload-label">
-                      <span>Drop/choose local file</span>
+                    <label class="pg-upload-label" title="Hashed locally in memory — never uploaded">
+                      <span>Local file...</span>
                       <input type="file" id="pg-file-input" class="pg-file-input">
                     </label>
-                    <button id="pg-clear-file-btn" class="pg-attack-btn" type="button" hidden>Clear local file</button>
+                    <button id="pg-clear-file-btn" class="pg-attack-btn" type="button" hidden>Clear file</button>
                   </div>
                   <p id="pg-local-file-note" class="pg-privacy-note">100% client-side in your browser — local files are hashed in memory and never uploaded.</p>
-                  <textarea id="pg-file-text" class="pg-textarea" rows="8" spellcheck="false" aria-label="Artifact content"></textarea>
+                  <textarea id="pg-file-text" class="pg-textarea" rows="5" spellcheck="false" aria-label="Artifact content"></textarea>
                 </div>
 
                 <div class="pg-pane-body" data-pg-panel="sums" hidden>
-                  <textarea id="pg-sums-text" class="pg-textarea" rows="10" spellcheck="false" aria-label="SHA256SUMS content"></textarea>
+                  <textarea id="pg-sums-text" class="pg-textarea" rows="7" spellcheck="false" aria-label="SHA256SUMS content"></textarea>
                 </div>
 
                 <div class="pg-pane-body" data-pg-panel="sig" hidden>
-                  <textarea id="pg-sig-text" class="pg-textarea" rows="10" spellcheck="false" aria-label="Detached PGP signature"></textarea>
+                  <textarea id="pg-sig-text" class="pg-textarea" rows="7" spellcheck="false" aria-label="Detached PGP signature"></textarea>
                 </div>
 
                 <div class="pg-pane-body" data-pg-panel="key" hidden>
-                  <textarea id="pg-key-text" class="pg-textarea" rows="10" spellcheck="false" aria-label="ASCII-armored PGP public key"></textarea>
+                  <textarea id="pg-key-text" class="pg-textarea" rows="7" spellcheck="false" aria-label="ASCII-armored PGP public key"></textarea>
                 </div>
               </div>
             </div>

@@ -554,7 +554,7 @@
   }
 
   function initPlayground() {
-    var section = document.getElementById("playground");
+    var section = document.getElementById("verifier");
     if (!section) {
       return;
     }
