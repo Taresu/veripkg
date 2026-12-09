@@ -15,6 +15,8 @@ function assertSecurityHeaders(response) {
 
 function contentTypeFor(pathname) {
   if (pathname.endsWith('.css')) return 'text/css; charset=utf-8';
+  if (pathname.endsWith('.js')) return 'text/javascript; charset=utf-8';
+  if (pathname.endsWith('.wasm')) return 'application/wasm';
   if (pathname.endsWith('.xml')) return 'application/xml; charset=utf-8';
   if (pathname.endsWith('.txt')) return 'text/plain; charset=utf-8';
   return 'text/html; charset=utf-8';
@@ -43,12 +45,14 @@ function createEnv(handler) {
   };
 }
 
-test('serves root HTML, stylesheets, robots.txt, and sitemap.xml with security headers', async () => {
+test('serves root HTML, stylesheets, WASM runtime, robots.txt, and sitemap.xml with security headers', async () => {
   const { env, seenPaths } = createEnv();
 
   for (const [pathname, expectedType] of [
     ['/', 'text/html; charset=utf-8'],
     ['/styles.css', 'text/css; charset=utf-8'],
+    ['/wasm_exec.js', 'text/javascript; charset=utf-8'],
+    ['/veripkg.wasm', 'application/wasm'],
     ['/robots.txt', 'text/plain; charset=utf-8'],
     ['/sitemap.xml', 'application/xml; charset=utf-8'],
   ]) {
@@ -60,7 +64,7 @@ test('serves root HTML, stylesheets, robots.txt, and sitemap.xml with security h
     assertSecurityHeaders(response);
   }
 
-  assert.deepEqual(seenPaths, ['/', '/styles.css', '/robots.txt', '/sitemap.xml']);
+  assert.deepEqual(seenPaths, ['/', '/styles.css', '/wasm_exec.js', '/veripkg.wasm', '/robots.txt', '/sitemap.xml']);
 });
 
 test('redirects /index.html canonically to /', async () => {

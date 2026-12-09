@@ -451,6 +451,341 @@ kbd {
 .t-dim { color: #6e7681; }
 .t-cyan { color: #39c5cf; }
 
+/* Live WASM Playground */
+.pg-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.pg-intro {
+  margin-bottom: 18px;
+}
+
+.pg-engine-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pg-status {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+}
+
+.pg-status-idle {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.pg-status-loading {
+  background: var(--pinned-bg);
+  color: var(--pinned);
+  border-color: var(--pinned-border);
+}
+
+.pg-status-ready {
+  background: var(--signed-bg);
+  color: var(--signed);
+  border-color: var(--signed-border);
+}
+
+.pg-status-error {
+  background: var(--refused-bg);
+  color: var(--refused);
+  border-color: var(--refused-border);
+}
+
+.pg-load-btn {
+  padding: 6px 12px;
+  font-size: 0.84rem;
+}
+
+.pg-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.pg-preset-btn {
+  appearance: none;
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 12px;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pg-preset-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.pg-preset-btn[aria-selected="true"] {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+
+.pg-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.pg-inputs {
+  display: grid;
+  gap: 14px;
+}
+
+.pg-controls-card,
+.pg-editor-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.pg-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pg-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pg-key-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.pg-key-chip-ok {
+  color: var(--signed);
+  background: var(--signed-bg);
+  border-color: var(--signed-border);
+}
+
+.pg-key-chip-bad {
+  color: var(--refused);
+  background: var(--refused-bg);
+  border-color: var(--refused-border);
+}
+
+.pg-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.pg-field {
+  display: grid;
+  gap: 4px;
+}
+
+.pg-field-label {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.pg-select,
+.pg-text-input {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.pg-pin-check {
+  grid-column: 1 / -1;
+}
+
+.pg-attack-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 10px;
+}
+
+.pg-attack-btn {
+  appearance: none;
+  background: var(--surface-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.pg-attack-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.pg-reset-btn {
+  color: var(--accent);
+}
+
+.pg-editor-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pg-pane-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.pg-pane-tab {
+  appearance: none;
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.pg-pane-tab[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  font-weight: 700;
+}
+
+.pg-pane-body {
+  padding: 12px;
+}
+
+.pg-file-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.pg-inline-field {
+  display: grid;
+  gap: 3px;
+  flex: 1 1 180px;
+}
+
+.pg-upload-label {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pg-upload-label:hover {
+  border-color: var(--border-strong);
+}
+
+.pg-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.pg-privacy-note {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.pg-textarea {
+  width: 100%;
+  min-height: 170px;
+  resize: vertical;
+  background: var(--term-bg);
+  color: var(--term-text);
+  border: 1px solid var(--term-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.pg-cmd-wrap {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.pg-cmd {
+  margin-bottom: 0;
+  padding-right: 68px;
+}
+
+.pg-copy-cmd {
+  top: 0;
+  right: 0;
+}
+
+.exit-1 {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+@media (max-width: 920px) {
+  .pg-workbench {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Sections */
 .section {
   padding: 48px 0;
