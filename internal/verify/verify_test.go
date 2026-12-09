@@ -22,6 +22,8 @@ func TestPinnedHash(t *testing.T) {
 		{"match uppercase pin", hashA, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", TierPinnedHash},
 		{"mismatch", hashA, hashB, TierUnverified},
 		{"empty pin refuses", hashA, "", TierUnverified},
+		{"invalid short pin refuses", hashA, "abcd1234", TierUnverified},
+		{"invalid non-hex pin refuses", hashA, "zzzz" + hashA[4:], TierUnverified},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -71,5 +73,46 @@ func TestTierProperties(t *testing.T) {
 	}
 	if TierSigned <= TierPinnedHash || TierPinnedHash <= TierUnverified {
 		t.Error("tier ordering wrong")
+	}
+}
+
+func TestParseTier(t *testing.T) {
+	tests := []struct {
+		in      string
+		want    Tier
+		wantErr bool
+	}{
+		{"", TierPinnedHash, false},
+		{"pinned", TierPinnedHash, false},
+		{"pinned-hash", TierPinnedHash, false},
+		{"VERIFIED (pinned hash)", TierPinnedHash, false},
+		{"signed", TierSigned, false},
+		{"VERIFIED (signed)", TierSigned, false},
+		{"unverified", TierUnverified, true},
+		{"bogus", TierUnverified, true},
+	}
+	for _, tt := range tests {
+		got, err := ParseTier(tt.in)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("ParseTier(%q) err = %v, wantErr %v", tt.in, err, tt.wantErr)
+			continue
+		}
+		if !tt.wantErr && got != tt.want {
+			t.Errorf("ParseTier(%q) = %v, want %v", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestEnforceMinTier(t *testing.T) {
+	pinned := PinnedHash("f", hashA, hashA)
+	if got := EnforceMinTier(pinned, TierPinnedHash); got.Tier != TierPinnedHash {
+		t.Fatalf("expected TierPinnedHash when min is pinned, got %v", got.Tier)
+	}
+	if got := EnforceMinTier(pinned, TierSigned); got.Tier != TierUnverified {
+		t.Fatalf("expected TierUnverified when min is signed, got %v", got.Tier)
+	}
+	signed := SignedSums("f", "file.deb", hashA, sumsfile.Sums{"file.deb": hashA}, "ABCD1234")
+	if got := EnforceMinTier(signed, TierSigned); got.Tier != TierSigned {
+		t.Fatalf("expected TierSigned to pass min TierSigned, got %v", got.Tier)
 	}
 }

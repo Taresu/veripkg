@@ -9,6 +9,7 @@
 package verify
 
 import (
+	"crypto/subtle"
 	"fmt"
 	"strings"
 
@@ -44,6 +45,30 @@ func (t Tier) String() string {
 // OK reports whether the tier represents a passing verification.
 func (t Tier) OK() bool { return t >= TierPinnedHash }
 
+// ParseTier parses a user-supplied trust tier name ("signed" or "pinned").
+// Empty string defaults to TierPinnedHash.
+func ParseTier(s string) (Tier, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "pinned", "pinned-hash", "pinned hash", "verified (pinned hash)":
+		return TierPinnedHash, nil
+	case "signed", "verified (signed)":
+		return TierSigned, nil
+	default:
+		return TierUnverified, fmt.Errorf("unknown trust tier %q (expected \"signed\" or \"pinned\")", s)
+	}
+}
+
+// EnforceMinTier demotes a passing result to TierUnverified if its tier is
+// below min.
+func EnforceMinTier(r Result, min Tier) Result {
+	if min > TierPinnedHash && r.Tier.OK() && r.Tier < min {
+		prev := r.Tier
+		r.Tier = TierUnverified
+		r.Reason = fmt.Sprintf("achieved %s, but minimum required tier is %s", prev, min)
+	}
+	return r
+}
+
 // Result is the outcome of a verification attempt.
 type Result struct {
 	Tier           Tier
@@ -61,6 +86,11 @@ func PinnedHash(file, actualHash, expectedHash string) Result {
 	if r.ExpectedHash == "" {
 		r.Tier = TierUnverified
 		r.Reason = "no pinned hash provided"
+		return r
+	}
+	if !isHex64(r.ExpectedHash) {
+		r.Tier = TierUnverified
+		r.Reason = "invalid sha256 pin format: expected 64 hex characters"
 		return r
 	}
 	if !hashEqual(actualHash, r.ExpectedHash) {
@@ -107,4 +137,25 @@ func SignedSums(file, name, actualHash string, sums sumsfile.Sums, keyFpr string
 
 func normalize(h string) string { return strings.ToLower(strings.TrimSpace(h)) }
 
-func hashEqual(a, b string) bool { return normalize(a) == normalize(b) && normalize(a) != "" }
+func hashEqual(a, b string) bool {
+	na, nb := normalize(a), normalize(b)
+	if na == "" || len(na) != len(nb) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(na), []byte(nb)) == 1
+}
+
+func isHex64(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		switch {
+		case c >= '0' && c <= '9':
+		case c >= 'a' && c <= 'f':
+		default:
+			return false
+		}
+	}
+	return true
+}
