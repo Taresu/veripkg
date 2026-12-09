@@ -29,6 +29,8 @@ jobs:
         run: go vet ./...
       - name: test
         run: go test -race ./...
+      - name: build wasm
+        run: GOOS=js GOARCH=wasm go build -o /tmp/veripkg.wasm ./cmd/veripkg-wasm
 
   lint:
     runs-on: ubuntu-latest
