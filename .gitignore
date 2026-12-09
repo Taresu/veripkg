@@ -21,3 +21,7 @@ coverage.html
 # Local AI harness state
 .claude/settings.local.json
 .ai-memory.toml
+
+# Cloudflare Wrangler local cache and dev secrets
+.wrangler/
+.dev.vars
