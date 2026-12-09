@@ -37,21 +37,27 @@ func Parse(r io.Reader) (Sums, error) {
 		}
 
 		// Split into digest and the remainder (the filename field).
-		fields := strings.SplitN(raw, " ", 2)
-		if len(fields) != 2 {
+		idx := strings.IndexAny(raw, " \t")
+		if idx < 0 {
 			return nil, fmt.Errorf("line %d: malformed entry %q", line, raw)
 		}
-		digest := strings.ToLower(strings.TrimSpace(fields[0]))
+		digestRaw := raw[:idx]
+		rest := raw[idx+1:]
+
+		digest := strings.ToLower(strings.TrimSpace(digestRaw))
 		if !isHex64(digest) {
-			return nil, fmt.Errorf("line %d: invalid sha256 digest %q", line, fields[0])
+			return nil, fmt.Errorf("line %d: invalid sha256 digest %q", line, digestRaw)
 		}
 
-		name := strings.TrimSpace(fields[1])
+		name := strings.TrimSpace(rest)
 		name = strings.TrimPrefix(name, "*") // binary-mode marker
 		name = strings.TrimSpace(name)
 		name = strings.TrimPrefix(name, "./")
 		if name == "" {
 			return nil, fmt.Errorf("line %d: empty filename", line)
+		}
+		if _, exists := out[name]; exists {
+			return nil, fmt.Errorf("line %d: duplicate entry for %q", line, name)
 		}
 		out[name] = digest
 	}

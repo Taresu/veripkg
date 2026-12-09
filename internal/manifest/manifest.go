@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 )
 
@@ -18,6 +19,7 @@ const DefaultName = "veripkg.json"
 type Entry struct {
 	Name           string `json:"name"`
 	File           string `json:"file"`
+	SumsName       string `json:"sums_name,omitempty"`
 	Hash           string `json:"hash,omitempty"`
 	SumsURL        string `json:"sums_url,omitempty"`
 	SigURL         string `json:"sig_url,omitempty"`
@@ -51,15 +53,37 @@ func Load(path string) (*Manifest, error) {
 	return &m, nil
 }
 
-// Save writes the manifest, entries sorted by name for stable diffs.
-func Save(path string, m *Manifest) error {
+// Save writes the manifest atomically, entries sorted by name for stable diffs.
+func Save(path string, m *Manifest) (err error) {
 	sort.Slice(m.Entries, func(i, j int) bool { return m.Entries[i].Name < m.Entries[j].Name })
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
-	return os.WriteFile(path, data, 0o644)
+
+	f, err := os.CreateTemp(filepath.Dir(path), ".veripkg-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := f.Name()
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err = f.Chmod(0o644); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err = f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
 }
 
 // Upsert replaces any entry with the same name, else appends.

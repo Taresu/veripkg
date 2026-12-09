@@ -14,13 +14,14 @@ func TestParseValid(t *testing.T) {
 		abc + "  text-mode.bin",
 		abc + " *binary-mode.bin",
 		abc + "  ./with-dot-slash.bin",
+		abc + "\t*tab-mode.bin",
 	}, "\n")
 
 	s, err := Parse(strings.NewReader(in))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"text-mode.bin", "binary-mode.bin", "with-dot-slash.bin"} {
+	for _, name := range []string{"text-mode.bin", "binary-mode.bin", "with-dot-slash.bin", "tab-mode.bin"} {
 		if got, ok := s.Lookup(name); !ok || got != abc {
 			t.Errorf("Lookup(%q) = %q,%v", name, got, ok)
 		}
@@ -47,6 +48,7 @@ func TestParseErrors(t *testing.T) {
 		"short digest":  "abc123  file\n",
 		"bad hex":       strings.Repeat("z", 64) + "  file\n",
 		"no filename":   abc + "\n",
+		"duplicate":     abc + "  dup.bin\n" + abc + "  ./dup.bin\n",
 	}
 	for name, in := range cases {
 		if _, err := Parse(strings.NewReader(in)); err == nil {

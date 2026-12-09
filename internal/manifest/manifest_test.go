@@ -20,7 +20,7 @@ func TestSaveLoadRoundTripAndUpsert(t *testing.T) {
 	m, _ := Load(path)
 
 	m.Upsert(Entry{Name: "zeta", File: "z.deb", Hash: "aa", Tier: "VERIFIED (pinned hash)"})
-	m.Upsert(Entry{Name: "alpha", File: "a.deb", Hash: "bb", Tier: "VERIFIED (signed)"})
+	m.Upsert(Entry{Name: "alpha", File: "a.deb", SumsName: "upstream-a.deb", Hash: "bb", Tier: "VERIFIED (signed)"})
 	// Upsert same name replaces rather than duplicates.
 	m.Upsert(Entry{Name: "zeta", File: "z2.deb", Hash: "cc", Tier: "VERIFIED (pinned hash)"})
 
@@ -36,8 +36,8 @@ func TestSaveLoadRoundTripAndUpsert(t *testing.T) {
 		t.Fatalf("expected 2 entries, got %d", len(got.Entries))
 	}
 	// Sorted by name: alpha before zeta.
-	if got.Entries[0].Name != "alpha" || got.Entries[1].Name != "zeta" {
-		t.Fatalf("entries not sorted: %+v", got.Entries)
+	if got.Entries[0].Name != "alpha" || got.Entries[0].SumsName != "upstream-a.deb" || got.Entries[1].Name != "zeta" {
+		t.Fatalf("entries not sorted or sums_name lost: %+v", got.Entries)
 	}
 	if got.Entries[1].File != "z2.deb" || got.Entries[1].Hash != "cc" {
 		t.Fatalf("upsert did not replace: %+v", got.Entries[1])
