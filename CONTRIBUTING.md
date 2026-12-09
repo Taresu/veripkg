@@ -2,7 +2,7 @@
 
 Thanks for helping improve veripkg. This is a security tool, so the bar is
 "correct and honest" over "clever." Contributions from humans and AI agents are
-both welcome — see `AGENTS.md` / `CLAUDE.md` for agent-specific notes.
+both welcome — see `AGENTS.md` for agent-specific notes.
 
 ## Development workflow
 
@@ -14,7 +14,7 @@ gofmt -w .            # format (CI fails on any unformatted file)
 ```
 
 Before opening a PR, make sure all of these pass. CI runs `gofmt` (as a check),
-`go vet`, and `go test -race`.
+`go vet`, `go test -race`, `golangci-lint`, and `govulncheck`.
 
 > **`go install` PATH gotcha:** if you install the CLI (`go install ./cmd/veripkg`
 > or `...@latest`) and hit `veripkg: command not found`, Go's bin directory isn't
@@ -49,6 +49,6 @@ particular, PGP verification is intentionally pure-Go (ProtonMail
 
 ## Reporting security issues
 
-If you find a vulnerability, please avoid filing a public issue with exploit
-details. Open a minimal issue asking for a private contact, or use GitHub's
-private security advisory feature for this repository.
+If you find a vulnerability, please **do not** file a public issue. Follow
+[SECURITY.md](SECURITY.md) and report it via GitHub Private Vulnerability
+Reporting (<https://github.com/Taresu/veripkg/security/advisories/new>).

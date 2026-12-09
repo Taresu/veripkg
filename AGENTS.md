@@ -1,7 +1,7 @@
 # AGENTS.md
 
-Guidance for AI coding agents working in this repository. (Claude Code users:
-see `CLAUDE.md` for the same guidance plus deeper architecture notes.)
+Guidance for AI coding agents working in this repository (`CLAUDE.md` imports
+this file via `@AGENTS.md`).
 
 ## Build, test, lint
 
@@ -35,7 +35,14 @@ Exit codes are contract: `0` verified, `2` unverified/refused, `1` operational.
 I/O-free decision logic (`internal/verify`) is separated from orchestration/I/O
 (`cmd/veripkg/verifyone.go`) and single-purpose units: `hasher`, `sumsfile`,
 `pgp` (pure-Go OpenPGP — do not add a system `gpg` dependency), `keystore`,
-`fetcher`, `manifest`. See `CLAUDE.md` for the full map.
+`fetcher`, `manifest` (stdlib `encoding/json`, `veripkg.json`, no TOML).
+
+- **No silent tier downgrade**: failed `--sums`/`--sig` checks always exit `2`
+  and never fall back to `--hash` or manifest hashes. See `docs/SECURITY.md` for
+  the full threat model and the 3 trust anchors.
+- **Testing conventions**: tests are table-driven with runtime-generated crypto
+  fixtures (no committed `testdata/`); `cmd/veripkg/integration_test.go` drives
+  the CLI in-process via `run(args, stdout, stderr)`.
 
 ## Commit conventions
 

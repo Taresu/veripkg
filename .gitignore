@@ -11,3 +11,13 @@ veripkg.json
 
 # Local research PDFs (curated canonical links live in docs/REFERENCES.md)
 /references/
+
+# Environment / secrets and test coverage artifacts
+.env
+.env.*
+*.out
+coverage.html
+
+# Local AI harness state
+.claude/settings.local.json
+.ai-memory.toml
