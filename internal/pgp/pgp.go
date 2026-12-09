@@ -9,11 +9,15 @@ package pgp
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
+	pgperrors "github.com/ProtonMail/go-crypto/openpgp/errors"
 )
 
 // Keyring is a set of trusted public keys.
@@ -51,21 +55,107 @@ func VerifyDetached(keyring Keyring, signed, sig []byte) (fingerprint string, er
 		return "", fmt.Errorf("no trusted keys provided")
 	}
 
-	// Try armored signature first, then binary.
-	signer, aerr := openpgp.CheckArmoredDetachedSignature(
-		keyring, bytes.NewReader(signed), bytes.NewReader(sig), nil)
-	if aerr != nil {
-		var berr error
-		signer, berr = openpgp.CheckDetachedSignature(
+	var signer *openpgp.Entity
+	if isArmoredSignature(sig) {
+		signer, err = openpgp.CheckArmoredDetachedSignature(
 			keyring, bytes.NewReader(signed), bytes.NewReader(sig), nil)
-		if berr != nil {
-			return "", fmt.Errorf("signature verification failed: %v", berr)
-		}
+	} else {
+		signer, err = openpgp.CheckDetachedSignature(
+			keyring, bytes.NewReader(signed), bytes.NewReader(sig), nil)
+	}
+	if err != nil {
+		return "", fmt.Errorf("signature verification failed: %w", err)
 	}
 	if signer == nil || signer.PrimaryKey == nil {
 		return "", fmt.Errorf("signature valid but signer key is unknown")
 	}
 	return Fingerprint(signer.PrimaryKey.Fingerprint), nil
+}
+
+func isArmoredSignature(sig []byte) bool {
+	return bytes.Contains(sig, []byte("-----BEGIN PGP SIGNATURE-----"))
+}
+
+// IsKeyRevoked reports whether err indicates the signing key was revoked.
+func IsKeyRevoked(err error) bool { return errors.Is(err, pgperrors.ErrKeyRevoked) }
+
+// IsKeyExpired reports whether err indicates the signing key has expired.
+func IsKeyExpired(err error) bool { return errors.Is(err, pgperrors.ErrKeyExpired) }
+
+// IsSignatureExpired reports whether err indicates the signature has expired.
+func IsSignatureExpired(err error) bool { return errors.Is(err, pgperrors.ErrSignatureExpired) }
+
+// IsUnknownIssuer reports whether err indicates no matching trusted key was found.
+func IsUnknownIssuer(err error) bool { return errors.Is(err, pgperrors.ErrUnknownIssuer) }
+
+// IsWeakAlgorithm reports whether err indicates a weak cryptographic algorithm was rejected.
+func IsWeakAlgorithm(err error) bool {
+	var weak pgperrors.WeakAlgorithmError
+	return errors.As(err, &weak)
+}
+
+// ValidateFingerprint normalizes an OpenPGP fingerprint (removing whitespace and
+// uppercasing) and requires a full v4 (40 hex chars) or v6 (64 hex chars)
+// fingerprint. Short key IDs are rejected because they are vulnerable to collision attacks.
+func ValidateFingerprint(fpr string) (string, error) {
+	norm := strings.ToUpper(strings.Join(strings.Fields(fpr), ""))
+	if len(norm) != 40 && len(norm) != 64 {
+		return "", fmt.Errorf("invalid fingerprint %q: full 40-char (v4) or 64-char (v6) hex fingerprint required", fpr)
+	}
+	for _, c := range norm {
+		if (c < '0' || c > '9') && (c < 'A' || c > 'F') {
+			return "", fmt.Errorf("invalid fingerprint %q: non-hex character %q", fpr, c)
+		}
+	}
+	return norm, nil
+}
+
+// KeyInfo describes an OpenPGP primary key and its validity status.
+type KeyInfo struct {
+	Fingerprint string
+	UserIDs     []string
+	Created     time.Time
+	Expires     *time.Time
+	Revoked     bool
+	Expired     bool
+}
+
+// InspectEntity extracts metadata and revocation/expiry status from an OpenPGP entity.
+func InspectEntity(e *openpgp.Entity, now time.Time) KeyInfo {
+	info := KeyInfo{
+		Fingerprint: Fingerprint(e.PrimaryKey.Fingerprint),
+		Created:     e.PrimaryKey.CreationTime.UTC(),
+		Revoked:     e.Revoked(now),
+	}
+	for name := range e.Identities {
+		info.UserIDs = append(info.UserIDs, name)
+	}
+	sort.Strings(info.UserIDs)
+
+	primarySelfSig, primaryIdentity := e.PrimarySelfSignature()
+	if primaryIdentity != nil && primaryIdentity.Revoked(now) {
+		info.Revoked = true
+	}
+	info.Expired = e.PrimaryKey.KeyExpired(primarySelfSig, now)
+	if primarySelfSig != nil && primarySelfSig.KeyLifetimeSecs != nil && *primarySelfSig.KeyLifetimeSecs > 0 {
+		exp := info.Created.Add(time.Duration(*primarySelfSig.KeyLifetimeSecs) * time.Second)
+		info.Expires = &exp
+	}
+	return info
+}
+
+// InspectKeys parses key material and returns KeyInfo for every key present.
+func InspectKeys(data []byte) ([]KeyInfo, error) {
+	el, err := ReadKeys(data)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	out := make([]KeyInfo, 0, len(el))
+	for _, e := range el {
+		out = append(out, InspectEntity(e, now))
+	}
+	return out, nil
 }
 
 // Fingerprint renders a key fingerprint as uppercase hex with no separators.
