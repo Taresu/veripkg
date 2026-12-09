@@ -3,6 +3,8 @@ package pgp
 import (
 	"bytes"
 	"crypto"
+	"crypto/dsa" //nolint:staticcheck // intentionally testing rejection of legacy DSA keys
+	"crypto/rand"
 	"crypto/sha1"
 	"strings"
 	"testing"
@@ -329,15 +331,74 @@ func TestVerifyDetachedRejectsWeakAlgorithms(t *testing.T) {
 		}
 	})
 
-	t.Run("dsa-and-elgamal-rejected-by-config", func(t *testing.T) {
-		var nilCfg *packet.Config
-		for _, alg := range []packet.PublicKeyAlgorithm{packet.PubKeyAlgoDSA, packet.PubKeyAlgoElGamal} {
-			if !nilCfg.RejectPublicKeyAlgorithm(alg) {
-				t.Errorf("expected default openpgp/v2 config to reject algo %d", alg)
-			}
+	t.Run("dsa-2048", func(t *testing.T) {
+		var params dsa.Parameters                                                           //nolint:staticcheck // testing rejection of legacy DSA keys
+		if err := dsa.GenerateParameters(&params, rand.Reader, dsa.L2048N256); err != nil { //nolint:staticcheck // testing rejection of legacy DSA keys
+			t.Fatal(err)
 		}
-		if got := KeyAlgorithm(&packet.PublicKey{PubKeyAlgo: packet.PubKeyAlgoDSA}); got != "dsa" {
-			t.Errorf("KeyAlgorithm(DSA) = %q, want dsa", got)
+		var priv dsa.PrivateKey //nolint:staticcheck // testing rejection of legacy DSA keys
+		priv.Parameters = params
+		if err := dsa.GenerateKey(&priv, rand.Reader); err != nil { //nolint:staticcheck // testing rejection of legacy DSA keys
+			t.Fatal(err)
+		}
+		now := time.Now().Truncate(time.Second)
+		pk := packet.NewDSAPrivateKey(now, &priv)
+		uid := packet.NewUserId("Legacy DSA", "", "dsa@example.com")
+		isPrimary := true
+		selfSig := &packet.Signature{
+			CreationTime: now,
+			SigType:      packet.SigTypePositiveCert,
+			PubKeyAlgo:   pk.PubKeyAlgo,
+			Hash:         crypto.SHA256,
+			IssuerKeyId:  &pk.KeyId,
+			FlagsValid:   true,
+			FlagSign:     true,
+			FlagCertify:  true,
+			IsPrimaryId:  &isPrimary,
+		}
+		if err := selfSig.SignUserId(uid.Id, &pk.PublicKey, pk, nil); err != nil {
+			t.Fatal(err)
+		}
+		e := &v1openpgp.Entity{
+			PrimaryKey: &pk.PublicKey,
+			PrivateKey: pk,
+			Identities: map[string]*v1openpgp.Identity{
+				uid.Id: {
+					Name:          uid.Id,
+					UserId:        uid,
+					SelfSignature: selfSig,
+					Signatures:    []*packet.Signature{selfSig},
+				},
+			},
+		}
+		var sigBuf, keyBuf bytes.Buffer
+		if err := v1openpgp.ArmoredDetachSign(&sigBuf, e, bytes.NewReader(msg), &packet.Config{DefaultHash: crypto.SHA256}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Serialize(&keyBuf); err != nil {
+			t.Fatal(err)
+		}
+		kr, err := ReadKeys(keyBuf.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		allowDSA := &packet.Config{RejectPublicKeyAlgorithms: map[packet.PublicKeyAlgorithm]bool{}}
+		if _, _, err := openpgp.VerifyArmoredDetachedSignature(kr, bytes.NewReader(msg), bytes.NewReader(sigBuf.Bytes()), allowDSA); err != nil {
+			t.Fatalf("expected permissive DSA sanity check to pass: %v", err)
+		}
+		_, err = VerifyDetachedInfo(kr, msg, sigBuf.Bytes())
+		if err == nil {
+			t.Fatal("expected DSA signature to be rejected")
+		}
+		if !IsWeakAlgorithm(err) {
+			t.Fatalf("expected IsWeakAlgorithm(err) for DSA, got: %v", err)
+		}
+	})
+
+	t.Run("elgamal-rejected-by-config", func(t *testing.T) {
+		var nilCfg *packet.Config
+		if !nilCfg.RejectPublicKeyAlgorithm(packet.PubKeyAlgoElGamal) {
+			t.Errorf("expected default openpgp/v2 config to reject ElGamal")
 		}
 		if got := KeyAlgorithm(&packet.PublicKey{PubKeyAlgo: packet.PubKeyAlgoElGamal}); got != "elgamal" {
 			t.Errorf("KeyAlgorithm(ElGamal) = %q, want elgamal", got)
