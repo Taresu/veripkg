@@ -2,18 +2,21 @@ package pgp
 
 import (
 	"bytes"
+	"crypto"
+	"crypto/sha1"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ProtonMail/go-crypto/openpgp"
+	v1openpgp "github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
+	openpgp "github.com/ProtonMail/go-crypto/openpgp/v2"
 )
 
-// newTestEntity creates an in-memory signing keypair.
-func newTestEntity(t *testing.T) *openpgp.Entity {
+// newTestEntity creates an in-memory signing keypair with the given config.
+func newTestEntity(t *testing.T, cfg *packet.Config) *openpgp.Entity {
 	t.Helper()
-	e, err := openpgp.NewEntity("Test Signer", "veripkg test", "signer@example.com", nil)
+	e, err := openpgp.NewEntity("Test Signer", "veripkg test", "signer@example.com", cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,20 +38,20 @@ func pubKeyring(t *testing.T, e *openpgp.Entity) Keyring {
 	return kr
 }
 
-func signDetached(t *testing.T, e *openpgp.Entity, msg []byte) []byte {
+func signDetached(t *testing.T, e *openpgp.Entity, msg []byte, cfg *packet.Config) []byte {
 	t.Helper()
 	var sig bytes.Buffer
-	if err := openpgp.ArmoredDetachSign(&sig, e, bytes.NewReader(msg), nil); err != nil {
+	if err := openpgp.ArmoredDetachSign(&sig, []*openpgp.Entity{e}, bytes.NewReader(msg), &openpgp.SignParams{Config: cfg}); err != nil {
 		t.Fatal(err)
 	}
 	return sig.Bytes()
 }
 
 func TestVerifyDetachedGood(t *testing.T) {
-	e := newTestEntity(t)
+	e := newTestEntity(t, nil)
 	kr := pubKeyring(t, e)
 	msg := []byte("SHA256SUMS content\n")
-	sig := signDetached(t, e, msg)
+	sig := signDetached(t, e, msg, nil)
 
 	fpr, err := VerifyDetached(kr, msg, sig)
 	if err != nil {
@@ -61,9 +64,9 @@ func TestVerifyDetachedGood(t *testing.T) {
 }
 
 func TestVerifyDetachedTamperedContent(t *testing.T) {
-	e := newTestEntity(t)
+	e := newTestEntity(t, nil)
 	kr := pubKeyring(t, e)
-	sig := signDetached(t, e, []byte("original\n"))
+	sig := signDetached(t, e, []byte("original\n"), nil)
 
 	if _, err := VerifyDetached(kr, []byte("tampered\n"), sig); err == nil {
 		t.Fatal("expected failure for tampered content")
@@ -71,10 +74,10 @@ func TestVerifyDetachedTamperedContent(t *testing.T) {
 }
 
 func TestVerifyDetachedWrongKey(t *testing.T) {
-	signer := newTestEntity(t)
-	other := newTestEntity(t)
+	signer := newTestEntity(t, nil)
+	other := newTestEntity(t, nil)
 	msg := []byte("data\n")
-	sig := signDetached(t, signer, msg)
+	sig := signDetached(t, signer, msg, nil)
 
 	// Keyring contains only the unrelated key.
 	if _, err := VerifyDetached(pubKeyring(t, other), msg, sig); err == nil {
@@ -94,14 +97,21 @@ func TestVerifyDetachedNoKeys(t *testing.T) {
 // the primary, and must report the PRIMARY fingerprint — that's the identity a
 // user trusts with `trust-key` and requires via `--key`.
 func TestVerifyDetachedSubkeySignature(t *testing.T) {
-	e := newTestEntity(t)
-	if err := e.AddSigningSubkey(nil); err != nil {
+	e := newTestEntity(t, &packet.Config{
+		Algorithm: packet.PubKeyAlgoRSA,
+		RSABits:   3072,
+	})
+	subCfg := &packet.Config{
+		Algorithm: packet.PubKeyAlgoECDSA,
+		Curve:     packet.CurveNistP256,
+	}
+	if err := e.AddSigningSubkey(subCfg); err != nil {
 		t.Fatal(err)
 	}
 
 	// Sanity: ArmoredDetachSign will pick a signing subkey over the primary, so
 	// confirm the chosen signing key is actually a subkey (different key id).
-	sk, ok := e.SigningKey(time.Now())
+	sk, ok := e.SigningKey(time.Now(), nil)
 	if !ok {
 		t.Fatal("no signing key selected")
 	}
@@ -111,23 +121,236 @@ func TestVerifyDetachedSubkeySignature(t *testing.T) {
 
 	kr := pubKeyring(t, e)
 	msg := []byte("SHA256SUMS content signed by a subkey\n")
-	sig := signDetached(t, e, msg)
+	sig := signDetached(t, e, msg, nil)
 
-	fpr, err := VerifyDetached(kr, msg, sig)
+	info, err := VerifyDetachedInfo(kr, msg, sig)
 	if err != nil {
 		t.Fatalf("subkey signature should verify: %v", err)
 	}
-	if want := Fingerprint(e.PrimaryKey.Fingerprint); fpr != want {
-		t.Fatalf("fingerprint = %q, want primary %q", fpr, want)
+	if want := Fingerprint(e.PrimaryKey.Fingerprint); info.Fingerprint != want {
+		t.Fatalf("fingerprint = %q, want primary %q", info.Fingerprint, want)
+	}
+	if info.Algorithm != "ecdsa-p256" || info.PrimaryAlgorithm != "rsa-3072" {
+		t.Fatalf("unexpected algorithms: signing=%q primary=%q", info.Algorithm, info.PrimaryAlgorithm)
 	}
 }
 
-func TestVerifyDetachedPreservesRevokedKeyError(t *testing.T) {
-	e := newTestEntity(t)
-	msg := []byte("SHA256SUMS content\n")
-	sig := signDetached(t, e, msg)
+func TestVerifyDetachedInfoAlgorithmsAndPQC(t *testing.T) {
+	tests := []struct {
+		name       string
+		cfg        *packet.Config
+		wantAlg    string
+		wantHash   string
+		wantPQ     bool
+		wantFprLen int
+	}{
+		{
+			name:       "rsa-2048",
+			cfg:        &packet.Config{Algorithm: packet.PubKeyAlgoRSA, RSABits: 2048, DefaultHash: crypto.SHA256},
+			wantAlg:    "rsa-2048",
+			wantHash:   "sha256",
+			wantFprLen: 40,
+		},
+		{
+			name:       "rsa-3072",
+			cfg:        &packet.Config{Algorithm: packet.PubKeyAlgoRSA, RSABits: 3072, DefaultHash: crypto.SHA256},
+			wantAlg:    "rsa-3072",
+			wantHash:   "sha256",
+			wantFprLen: 40,
+		},
+		{
+			name:       "ecdsa-p256",
+			cfg:        &packet.Config{Algorithm: packet.PubKeyAlgoECDSA, Curve: packet.CurveNistP256, DefaultHash: crypto.SHA256},
+			wantAlg:    "ecdsa-p256",
+			wantHash:   "sha256",
+			wantFprLen: 40,
+		},
+		{
+			name:       "ecdsa-p384",
+			cfg:        &packet.Config{Algorithm: packet.PubKeyAlgoECDSA, Curve: packet.CurveNistP384, DefaultHash: crypto.SHA384},
+			wantAlg:    "ecdsa-p384",
+			wantHash:   "sha384",
+			wantFprLen: 40,
+		},
+		{
+			name:       "ed25519-v4",
+			cfg:        &packet.Config{Algorithm: packet.PubKeyAlgoEdDSA, Curve: packet.Curve25519, DefaultHash: crypto.SHA256},
+			wantAlg:    "ed25519",
+			wantHash:   "sha256",
+			wantFprLen: 40,
+		},
+		{
+			name:       "ed448-v6",
+			cfg:        &packet.Config{Algorithm: packet.PubKeyAlgoEd448, V6Keys: true, DefaultHash: crypto.SHA512},
+			wantAlg:    "ed448",
+			wantHash:   "sha512",
+			wantFprLen: 64,
+		},
+		{
+			name:       "v6-mldsa65-ed25519",
+			cfg:        &packet.Config{Algorithm: packet.PubKeyAlgoMldsa65Ed25519, V6Keys: true, DefaultHash: crypto.SHA256},
+			wantAlg:    "mldsa65-ed25519",
+			wantHash:   "sha256",
+			wantPQ:     true,
+			wantFprLen: 64,
+		},
+		{
+			name:       "v6-slhdsa-shake-128f",
+			cfg:        &packet.Config{Algorithm: packet.PubKeyAlgoSlhdsaShake128f, V6Keys: true, DefaultHash: crypto.SHA256},
+			wantAlg:    "slhdsa-shake-128f",
+			wantHash:   "sha256",
+			wantPQ:     true,
+			wantFprLen: 64,
+		},
+	}
 
-	if err := e.RevokeKey(packet.KeyCompromised, "compromised in test", nil); err != nil {
+	msg := []byte("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  release.tar.gz\n")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestEntity(t, tt.cfg)
+			kr := pubKeyring(t, e)
+			sig := signDetached(t, e, msg, tt.cfg)
+
+			info, err := VerifyDetachedInfo(kr, msg, sig)
+			if err != nil {
+				t.Fatalf("VerifyDetachedInfo failed: %v", err)
+			}
+			if len(info.Fingerprint) != tt.wantFprLen {
+				t.Fatalf("fingerprint len = %d (%q), want %d", len(info.Fingerprint), info.Fingerprint, tt.wantFprLen)
+			}
+			if info.Algorithm != tt.wantAlg {
+				t.Errorf("Algorithm = %q, want %q", info.Algorithm, tt.wantAlg)
+			}
+			if info.PrimaryAlgorithm != tt.wantAlg {
+				t.Errorf("PrimaryAlgorithm = %q, want %q", info.PrimaryAlgorithm, tt.wantAlg)
+			}
+			if info.HashAlgorithm != tt.wantHash {
+				t.Errorf("HashAlgorithm = %q, want %q", info.HashAlgorithm, tt.wantHash)
+			}
+			if info.PostQuantum != tt.wantPQ {
+				t.Errorf("PostQuantum = %v, want %v", info.PostQuantum, tt.wantPQ)
+			}
+		})
+	}
+}
+
+func TestVerifyDetachedRejectsWeakAlgorithms(t *testing.T) {
+	msg := []byte("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  release.tar.gz\n")
+
+	t.Run("rsa-1024", func(t *testing.T) {
+		cfg := &packet.Config{Algorithm: packet.PubKeyAlgoRSA, RSABits: 1024, DefaultHash: crypto.SHA256}
+		e, err := v1openpgp.NewEntity("Weak", "", "weak@example.com", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sigBuf, keyBuf bytes.Buffer
+		if err := v1openpgp.ArmoredDetachSign(&sigBuf, e, bytes.NewReader(msg), cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Serialize(&keyBuf); err != nil {
+			t.Fatal(err)
+		}
+		kr, err := ReadKeys(keyBuf.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = VerifyDetachedInfo(kr, msg, sigBuf.Bytes())
+		if err == nil {
+			t.Fatal("expected rsa-1024 signature to be rejected")
+		}
+		if !IsWeakAlgorithm(err) {
+			t.Fatalf("expected IsWeakAlgorithm(err) for rsa-1024, got: %v", err)
+		}
+	})
+
+	t.Run("ecdsa-secp256k1", func(t *testing.T) {
+		cfg := &packet.Config{Algorithm: packet.PubKeyAlgoECDSA, Curve: packet.CurveSecP256k1, DefaultHash: crypto.SHA256}
+		e, err := v1openpgp.NewEntity("Weak", "", "weak@example.com", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sigBuf, keyBuf bytes.Buffer
+		if err := v1openpgp.ArmoredDetachSign(&sigBuf, e, bytes.NewReader(msg), cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Serialize(&keyBuf); err != nil {
+			t.Fatal(err)
+		}
+		kr, err := ReadKeys(keyBuf.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = VerifyDetachedInfo(kr, msg, sigBuf.Bytes())
+		if err == nil {
+			t.Fatal("expected secp256k1 signature to be rejected")
+		}
+		if !IsWeakAlgorithm(err) {
+			t.Fatalf("expected IsWeakAlgorithm(err) for secp256k1, got: %v", err)
+		}
+	})
+
+	t.Run("sha1-signature", func(t *testing.T) {
+		keyCfg := &packet.Config{Algorithm: packet.PubKeyAlgoRSA, RSABits: 3072, DefaultHash: crypto.SHA256}
+		e := newTestEntity(t, keyCfg)
+		keyId := e.PrimaryKey.KeyId
+		sig := &packet.Signature{
+			CreationTime: time.Now().Truncate(time.Second),
+			SigType:      packet.SigTypeBinary,
+			PubKeyAlgo:   e.PrimaryKey.PubKeyAlgo,
+			Hash:         crypto.SHA1,
+			IssuerKeyId:  &keyId,
+		}
+		h := sha1.New()
+		h.Write(msg)
+		signCfg := &packet.Config{NonDeterministicSignaturesViaNotation: packet.BoolPointer(false)}
+		if err := sig.Sign(h, e.PrivateKey, signCfg); err != nil {
+			t.Fatal(err)
+		}
+		var sigBuf bytes.Buffer
+		if err := sig.Serialize(&sigBuf); err != nil {
+			t.Fatal(err)
+		}
+
+		// Sanity check: the signature itself verifies cryptographically when
+		// SHA-1 is explicitly permitted.
+		kr := pubKeyring(t, e)
+		allowSHA1 := &packet.Config{RejectMessageHashAlgorithms: map[crypto.Hash]bool{}}
+		if _, _, err := openpgp.VerifyDetachedSignature(kr, bytes.NewReader(msg), bytes.NewReader(sigBuf.Bytes()), allowSHA1); err != nil {
+			t.Fatalf("expected permissive SHA-1 sanity check to pass: %v", err)
+		}
+
+		// veripkg's VerifyDetachedInfo must reject SHA-1.
+		_, err := VerifyDetachedInfo(kr, msg, sigBuf.Bytes())
+		if err == nil {
+			t.Fatal("expected SHA-1 signature to be rejected")
+		}
+		if !IsWeakAlgorithm(err) {
+			t.Fatalf("expected IsWeakAlgorithm(err) for SHA-1, got: %v", err)
+		}
+	})
+
+	t.Run("dsa-and-elgamal-rejected-by-config", func(t *testing.T) {
+		var nilCfg *packet.Config
+		for _, alg := range []packet.PublicKeyAlgorithm{packet.PubKeyAlgoDSA, packet.PubKeyAlgoElGamal} {
+			if !nilCfg.RejectPublicKeyAlgorithm(alg) {
+				t.Errorf("expected default openpgp/v2 config to reject algo %d", alg)
+			}
+		}
+		if got := KeyAlgorithm(&packet.PublicKey{PubKeyAlgo: packet.PubKeyAlgoDSA}); got != "dsa" {
+			t.Errorf("KeyAlgorithm(DSA) = %q, want dsa", got)
+		}
+		if got := KeyAlgorithm(&packet.PublicKey{PubKeyAlgo: packet.PubKeyAlgoElGamal}); got != "elgamal" {
+			t.Errorf("KeyAlgorithm(ElGamal) = %q, want elgamal", got)
+		}
+	})
+}
+
+func TestVerifyDetachedPreservesRevokedKeyError(t *testing.T) {
+	e := newTestEntity(t, nil)
+	msg := []byte("SHA256SUMS content\n")
+	sig := signDetached(t, e, msg, nil)
+
+	if err := e.Revoke(packet.KeyCompromised, "compromised in test", nil); err != nil {
 		t.Fatal(err)
 	}
 	kr := pubKeyring(t, e)
@@ -150,18 +373,12 @@ func TestVerifyDetachedPreservesExpiredKeyError(t *testing.T) {
 		Time:            func() time.Time { return past },
 		KeyLifetimeSecs: 60, // expired ~1h59m ago
 	}
-	e, err := openpgp.NewEntity("Expired", "", "expired@example.com", cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	e := newTestEntity(t, cfg)
 	msg := []byte("SHA256SUMS content\n")
-	var sig bytes.Buffer
-	if err := openpgp.ArmoredDetachSign(&sig, e, bytes.NewReader(msg), cfg); err != nil {
-		t.Fatal(err)
-	}
+	sig := signDetached(t, e, msg, cfg)
 
 	kr := pubKeyring(t, e)
-	_, err = VerifyDetached(kr, msg, sig.Bytes())
+	_, err := VerifyDetached(kr, msg, sig)
 	if err == nil {
 		t.Fatal("expected error for expired key")
 	}
@@ -193,18 +410,20 @@ func TestValidateFingerprint(t *testing.T) {
 func TestInspectEntity(t *testing.T) {
 	past := time.Now().Add(-2 * time.Hour)
 	cfg := &packet.Config{
+		Algorithm:       packet.PubKeyAlgoECDSA,
+		Curve:           packet.CurveNistP384,
 		Time:            func() time.Time { return past },
 		KeyLifetimeSecs: 60,
 	}
-	e, err := openpgp.NewEntity("Alice", "test", "alice@example.com", cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	e := newTestEntity(t, cfg)
 	info := InspectEntity(e, time.Now())
 	if info.Fingerprint != Fingerprint(e.PrimaryKey.Fingerprint) {
 		t.Fatalf("unexpected fingerprint %q", info.Fingerprint)
 	}
-	if len(info.UserIDs) != 1 || !strings.Contains(info.UserIDs[0], "alice@example.com") {
+	if info.Algorithm != "ecdsa-p384" || info.PostQuantum {
+		t.Fatalf("unexpected algorithm metadata: alg=%q pq=%v", info.Algorithm, info.PostQuantum)
+	}
+	if len(info.UserIDs) != 1 || !strings.Contains(info.UserIDs[0], "signer@example.com") {
 		t.Fatalf("unexpected UserIDs: %v", info.UserIDs)
 	}
 	if info.Expires == nil || !info.Expired || info.Revoked {

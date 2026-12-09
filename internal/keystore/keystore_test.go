@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
+	openpgp "github.com/ProtonMail/go-crypto/openpgp/v2"
 	"github.com/Taresu/veripkg/internal/pgp"
 )
 
@@ -153,7 +153,7 @@ func TestTrustRevokedExpiredAndRemove(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := e.RevokeKey(packet.KeyCompromised, "compromised", nil); err != nil {
+	if err := e.Revoke(packet.KeyCompromised, "compromised", nil); err != nil {
 		t.Fatal(err)
 	}
 	var revBuf bytes.Buffer
@@ -190,6 +190,41 @@ func TestTrustRevokedExpiredAndRemove(t *testing.T) {
 	}
 	if err := s.Remove(fpr); err == nil {
 		t.Fatal("expected error removing absent key")
+	}
+}
+
+func TestTrustV6PostQuantumKey(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := openpgp.NewEntity("PQ", "", "pq@example.com", &packet.Config{
+		Algorithm: packet.PubKeyAlgoMldsa65Ed25519,
+		V6Keys:    true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := e.Serialize(&buf); err != nil {
+		t.Fatal(err)
+	}
+	fpr := pgp.Fingerprint(e.PrimaryKey.Fingerprint)
+	if len(fpr) != 64 {
+		t.Fatalf("expected 64-char v6 fingerprint, got %d (%q)", len(fpr), fpr)
+	}
+
+	res, err := s.TrustWithOptions(buf.Bytes(), TrustOptions{ExpectFingerprint: fpr})
+	if err != nil {
+		t.Fatalf("TrustWithOptions v6 PQC failed: %v", err)
+	}
+	if len(res) != 1 || res[0].Info.Algorithm != "mldsa65-ed25519" || !res[0].Info.PostQuantum {
+		t.Fatalf("unexpected v6 PQC TrustResult: %+v", res)
+	}
+
+	infos, err := s.Inspect()
+	if err != nil || len(infos) != 1 || infos[0].Fingerprint != fpr || !infos[0].PostQuantum {
+		t.Fatalf("Inspect v6 PQC = %+v, err=%v", infos, err)
 	}
 }
 

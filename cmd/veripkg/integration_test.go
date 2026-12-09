@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ProtonMail/go-crypto/openpgp"
+	openpgp "github.com/ProtonMail/go-crypto/openpgp/v2"
 	"github.com/Taresu/veripkg/internal/hasher"
 	"github.com/Taresu/veripkg/internal/manifest"
 	"github.com/Taresu/veripkg/internal/pgp"
@@ -53,7 +53,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	sig := filepath.Join(dir, "SHA256SUMS.asc")
 	var sigBuf bytes.Buffer
-	if err := openpgp.ArmoredDetachSign(&sigBuf, e, strings.NewReader(sumsContent), nil); err != nil {
+	if err := openpgp.ArmoredDetachSign(&sigBuf, []*openpgp.Entity{e}, strings.NewReader(sumsContent), nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(sig, sigBuf.Bytes(), 0o644); err != nil {

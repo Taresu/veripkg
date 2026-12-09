@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/Taresu/veripkg/internal/pgp"
 )
 
@@ -85,7 +84,7 @@ func (s *Store) TrustWithOptions(keyData []byte, opts TrustOptions) ([]TrustResu
 		return nil, fmt.Errorf("no keys found in input")
 	}
 
-	var selected []*openpgp.Entity
+	var selected []*pgp.Entity
 	if opts.ExpectFingerprint != "" {
 		want, err := pgp.ValidateFingerprint(opts.ExpectFingerprint)
 		if err != nil {
@@ -132,7 +131,7 @@ func (s *Store) TrustWithOptions(keyData []byte, opts TrustOptions) ([]TrustResu
 	return results, nil
 }
 
-func (s *Store) writeEntity(fpr string, e *openpgp.Entity) (err error) {
+func (s *Store) writeEntity(fpr string, e *pgp.Entity) (err error) {
 	path := filepath.Join(s.dir, fpr+".asc")
 	f, err := os.CreateTemp(s.dir, ".tmp-"+fpr+"-*.asc")
 	if err != nil {
