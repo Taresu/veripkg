@@ -1,24 +1,30 @@
-```
-__     __ _____  ____   ___  ____   _  __  ____
-\ \   / /| ____||  _ \ |_ _||  _ \ | |/ / / ___|
- \ \ / / |  _|  | |_) | | | | |_) || ' /| |  _
-  \ V /  | |___ |  _ <  | | |  __/ | . \| |_| |
-   \_/   |_____||_| \_\|___||_|    |_|\_\ \____|
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
+    <img alt="veripkg — Verify out-of-band downloads before running them" src="docs/assets/banner-dark.svg" width="100%">
+  </picture>
+</p>
 
-# veripkg
+<p align="center">
+  <a href="https://github.com/Taresu/veripkg/actions/workflows/ci.yml"><img src="https://github.com/Taresu/veripkg/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Taresu/veripkg/releases/latest"><img src="https://img.shields.io/github/v/release/Taresu/veripkg?sort=semver" alt="Latest release"></a>
+  <a href="https://pkg.go.dev/github.com/Taresu/veripkg"><img src="https://pkg.go.dev/badge/github.com/Taresu/veripkg.svg" alt="Go Reference"></a>
+  <a href="https://go.dev/doc/install"><img src="https://img.shields.io/github/go-mod/go-version/Taresu/veripkg" alt="Go version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Taresu/veripkg" alt="License: MIT"></a>
+  <a href="#deep-dives"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue" alt="Platforms"></a>
+</p>
 
-[![CI](https://github.com/Taresu/veripkg/actions/workflows/ci.yml/badge.svg)](https://github.com/Taresu/veripkg/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/Taresu/veripkg?sort=semver)](https://github.com/Taresu/veripkg/releases/latest)
-[![Go Reference](https://pkg.go.dev/badge/github.com/Taresu/veripkg.svg)](https://pkg.go.dev/github.com/Taresu/veripkg)
-[![Go version](https://img.shields.io/github/go-mod/go-version/Taresu/veripkg)](https://go.dev/doc/install)
-[![License: MIT](https://img.shields.io/github/license/Taresu/veripkg)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue)](#2-requirements-platforms--installation)
+<p align="center">
+  <strong>Verify out-of-band downloads (<code>install.sh</code>, bootstrap <code>.deb</code>/<code>.rpm</code>, tarballs) before running them — and know honestly what that check proves.</strong><br>
+  Single static pure-Go binary (<code>CGO_ENABLED=0</code>, zero runtime dependencies, no <code>gpg</code> required).
+</p>
 
-**Verify out-of-band downloads (`install.sh`, bootstrap `.deb`/`.rpm`, tarballs) before running them — and know honestly what that check proves.**
-Single static pure-Go binary (`CGO_ENABLED=0`, zero runtime dependencies, no `gpg` required).
-
-[Security Model & Architecture](docs/SECURITY.md) · [AI Agents Guide](docs/AI_AGENTS.md) · [Technical References](docs/REFERENCES.md)
+<p align="center">
+  <a href="docs/SECURITY.md">Security Model &amp; Architecture</a> ·
+  <a href="docs/AI_AGENTS.md">AI Agents Guide</a> ·
+  <a href="docs/REFERENCES.md">Technical References</a>
+</p>
 
 ---
 

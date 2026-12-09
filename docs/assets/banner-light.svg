@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="title desc">
+  <title id="title">veripkg — Honest cryptographic verification for out-of-band downloads</title>
+  <desc id="desc">veripkg vector hero banner with cryptographic shield emblem and trust tiers overview (light theme)</desc>
+  <defs>
+    <linearGradient id="bg-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="60%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
+    </linearGradient>
+    <radialGradient id="glow-light" cx="14%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.14"/>
+      <stop offset="65%" stop-color="#10b981" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shield-grad-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <pattern id="dots-light" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#cbd5e1" fill-opacity="0.65"/>
+    </pattern>
+  </defs>
+
+  <!-- Base container -->
+  <rect x="1" y="1" width="1198" height="318" rx="18" fill="url(#bg-light)" stroke="#d0d7de" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1198" height="318" rx="18" fill="url(#dots-light)"/>
+  <rect x="1" y="1" width="1198" height="318" rx="18" fill="url(#glow-light)"/>
+
+  <!-- Top accent line -->
+  <rect x="40" y="1" width="220" height="2.5" rx="1.25" fill="url(#shield-grad-light)"/>
+
+  <!-- Left cryptographic shield emblem (x=56..168, y=94..226) -->
+  <g transform="translate(56, 94)">
+    <path d="M56 4 L106 24 V66 C106 98 83 121 56 130 C29 121 6 98 6 66 V24 Z"
+          fill="#10b981" fill-opacity="0.12" stroke="url(#shield-grad-light)" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M56 17 L93 32 V64 C93 88 76 106 56 114 C36 106 19 88 19 64 V32 Z"
+          fill="#ffffff" fill-opacity="0.90" stroke="#059669" stroke-opacity="0.30" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M38 66 L51 79 L77 49"
+          fill="none" stroke="#059669" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Wordmark + pill + tagline -->
+  <g font-family="ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <rect x="204" y="70" width="292" height="26" rx="13" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1"/>
+    <text x="350" y="87" text-anchor="middle" fill="#047857" font-size="11.5" font-weight="700" letter-spacing="1.2"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">PURE GO · ZERO-DEP · STATIC</text>
+
+    <text x="202" y="164" fill="#0f172a" font-size="70" font-weight="800" letter-spacing="-2.5">veripkg</text>
+
+    <text x="204" y="206" fill="#334155" font-size="18.5" font-weight="500">Verify out-of-band downloads before running them.</text>
+    <text x="204" y="233" fill="#64748b" font-size="16" font-weight="400">Honest cryptographic trust tiers — no false green checkmarks.</text>
+  </g>
+
+  <!-- Right mini CLI trust-tier receipt card -->
+  <g>
+    <rect x="726" y="48" width="418" height="224" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="750" y="79" fill="#64748b" font-size="12" font-weight="700" letter-spacing="1.2"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">TRUST TIERS</text>
+    <text x="1120" y="79" text-anchor="end" fill="#64748b" font-size="12" font-weight="700" letter-spacing="1.2"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">EXIT</text>
+    <line x1="750" y1="95" x2="1120" y2="95" stroke="#e2e8f0" stroke-width="1.5"/>
+
+    <!-- Row 1: VERIFIED (signed) -->
+    <rect x="750" y="111" width="370" height="40" rx="8" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+    <text x="766" y="136" fill="#047857" font-size="14" font-weight="700"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">&#x2713; VERIFIED (signed)</text>
+    <rect x="1044" y="119" width="64" height="24" rx="6" fill="#d1fae5"/>
+    <text x="1076" y="135" text-anchor="middle" fill="#065f46" font-size="12.5" font-weight="700"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">exit 0</text>
+
+    <!-- Row 2: VERIFIED (pinned hash) -->
+    <rect x="750" y="162" width="370" height="40" rx="8" fill="#fffbeb" stroke="#fde68a" stroke-width="1"/>
+    <text x="766" y="187" fill="#b45309" font-size="14" font-weight="700"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">&#x2713; VERIFIED (pinned hash)</text>
+    <rect x="1044" y="170" width="64" height="24" rx="6" fill="#fef3c7"/>
+    <text x="1076" y="186" text-anchor="middle" fill="#92400e" font-size="12.5" font-weight="700"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">exit 0</text>
+
+    <!-- Row 3: UNVERIFIED -->
+    <rect x="750" y="213" width="370" height="40" rx="8" fill="#fff1f2" stroke="#fecdd3" stroke-width="1"/>
+    <text x="766" y="238" fill="#be123c" font-size="14" font-weight="700"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">&#x2717; UNVERIFIED</text>
+    <rect x="1044" y="221" width="64" height="24" rx="6" fill="#ffe4e6"/>
+    <text x="1076" y="237" text-anchor="middle" fill="#9f1239" font-size="12.5" font-weight="700"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">exit 2</text>
+  </g>
+</svg>
