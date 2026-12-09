@@ -33,7 +33,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 			"   or: veripkg verify            (re-check every entry in the manifest)\n\n")
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := parseInterspersed(fs, args); err != nil {
 		return exitError
 	}
 

@@ -341,3 +341,25 @@ func TestCryptoPolicyAndAlgorithmReporting(t *testing.T) {
 		t.Fatalf("expected classical p384 to fail --crypto-policy pq, got code=%d out=%s", code, out)
 	}
 }
+
+func TestInterspersedFlagsOrder(t *testing.T) {
+	f := newFixture(t)
+	mani := filepath.Join(f.dir, "veripkg.json")
+
+	// Quickstart order: positional arg BEFORE flags on trust-key, verify, and pin.
+	if code, _, errs := runCLI("trust-key", f.keyfile, "--expect-fingerprint", f.fingerprint, "--config", f.config); code != exitVerified {
+		t.Fatalf("trust-key positional-first failed: code=%d err=%s", code, errs)
+	}
+	code, out, errs := runCLI("verify", f.artifact, "--min-tier", "signed", "--key", f.fingerprint, "--config", f.config, "--sums", f.sums, "--sig", f.sig)
+	if code != exitVerified || !strings.Contains(out, "VERIFIED (signed)") {
+		t.Fatalf("verify positional-first failed: code=%d out=%s err=%s", code, out, errs)
+	}
+	code, _, errs = runCLI("pin", "my-app", f.artifact, "--manifest", mani, "--config", f.config, "--sums", f.sums, "--sig", f.sig)
+	if code != exitVerified {
+		t.Fatalf("pin positional-first failed: code=%d err=%s", code, errs)
+	}
+	code, _, errs = runCLI("keys", "--config", f.config)
+	if code != exitVerified {
+		t.Fatalf("keys failed: code=%d err=%s", code, errs)
+	}
+}

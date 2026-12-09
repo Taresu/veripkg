@@ -29,7 +29,7 @@ func cmdTrustKey(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "usage: veripkg trust-key [--expect-fingerprint FINGERPRINT] <keyfile-or-https-url>\n\n")
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := parseInterspersed(fs, args); err != nil {
 		return exitError
 	}
 	if fs.NArg() != 1 {
@@ -84,7 +84,7 @@ func cmdUntrustKey(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "usage: veripkg untrust-key <fingerprint>\n\n")
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := parseInterspersed(fs, args); err != nil {
 		return exitError
 	}
 	if fs.NArg() != 1 {
@@ -111,7 +111,7 @@ func cmdKeys(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("keys", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	config := fs.String("config", keystoreDefault(), "config directory for trusted keys")
-	if err := fs.Parse(args); err != nil {
+	if err := parseInterspersed(fs, args); err != nil {
 		return exitError
 	}
 	store, err := keystore.Open(*config)

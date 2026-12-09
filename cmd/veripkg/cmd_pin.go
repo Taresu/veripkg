@@ -34,7 +34,7 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "usage: veripkg pin <name> <file> [--sums URL --sig URL | --hash HEX]\n\n")
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := parseInterspersed(fs, args); err != nil {
 		return exitError
 	}
 	if fs.NArg() != 2 {
