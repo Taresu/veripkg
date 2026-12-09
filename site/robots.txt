@@ -1,4 +1,21 @@
+# robots.txt — veripkg
+# https://veripkg.thales-salata.dev/
+
+# Search and AI answers that cite this site are welcome; model training is not.
+# Content Signals: https://contentsignals.org/
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
+
+# Crawlers that collect content to train AI models.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: meta-externalagent
+Disallow: /
 
 Sitemap: https://veripkg.thales-salata.dev/sitemap.xml
