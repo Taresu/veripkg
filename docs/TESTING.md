@@ -46,6 +46,37 @@ chmod +x veripkg_${V}_linux_amd64
 
 ---
 
+## Interactive Test Sandboxes (Manual & Agent Playgrounds)
+
+If you want a **persistent, isolated playground** where you or an AI agent can run commands manually against realistic fixtures (without modifying `~/.gnupg`, `~/.config/veripkg`, or the repository), generate one or all 6 presets with [`scripts/sandbox.sh`](../scripts/sandbox.sh):
+
+```bash
+# List available presets
+./scripts/sandbox.sh --list
+
+# Generate all 6 scenarios under /tmp/veripkg-sandbox (or choose one preset)
+./scripts/sandbox.sh all
+./scripts/sandbox.sh weak-crypto
+
+# Load a preset into your shell (sets PATH and VERIPKG_CONFIG) and read its guide
+source /tmp/veripkg-sandbox/clean/env.sh
+cat /tmp/veripkg-sandbox/clean/README-TRY.txt
+
+# Remove the sandbox directory when finished
+./scripts/sandbox.sh --clean
+```
+
+| Preset | Purpose | Key Fixtures Included |
+|---|---|---|
+| `clean` | Practice all 6 CLI commands end-to-end | RSA-3072 key, `SHA256SUMS` + `.asc`, empty `cfg/` |
+| `tampered` | Verify attack detection & no-silent-downgrade | Clean vs trojanized tarballs, tampered `SHA256SUMS`, corrupt `.asc`, broken pinned manifest |
+| `weak-crypto` | Compare `--crypto-policy standard\|strict\|pq` | 8 real GnuPG keys (`rsa1024`, `dsa2048`, `sha1`, `rsa2048`, `ed25519`, `p256`, `rsa3072`, `p384`) |
+| `revoked-expired` | Test `[REVOKED]` and `[EXPIRED]` lifecycle | Active + revocable key, revocation cert, short-lived expired key, already-expired key |
+| `manifest-attack` | Inspect manifest safety & traversal defenses | Valid manifest, `../` escape, `/etc/passwd`, empty manifest |
+| `ai-agent-gate` | Test deterministic AI agent execution gating | `safe-install.sh` wrapper + trusted upstream vs untrusted attacker `install.sh` |
+
+---
+
 ## Scenario Catalog (43 Scenarios)
 
 ### Group A — Trust Tiers & Core Invariant
