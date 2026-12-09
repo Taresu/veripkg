@@ -44,3 +44,16 @@ I/O-free decision logic (`internal/verify`) is separated from orchestration/I/O
 - **Atomic**: one self-contained logical change per commit; each commit builds.
 
 See `CONTRIBUTING.md` for the full workflow.
+
+## Continuous GitHub Security Review
+
+Regularly audit and remediate all six GitHub Security surfaces via `gh api`:
+
+- Overview: `https://github.com/Taresu/veripkg/security` (`repos/Taresu/veripkg` -> `security_and_analysis`)
+- Dependabot alerts: `gh api 'repos/Taresu/veripkg/dependabot/alerts?state=open'`
+- Code Scanning alerts: `gh api 'repos/Taresu/veripkg/code-scanning/alerts?state=open'`
+- Security Advisories: `gh api repos/Taresu/veripkg/security-advisories`
+- Secret Scanning alerts: `gh api 'repos/Taresu/veripkg/secret-scanning/alerts?state=open'`
+- Security Policy & Private Reporting: `SECURITY.md` + `gh api repos/Taresu/veripkg/private-vulnerability-reporting`
+
+Keep Go dependencies (`go.mod`/`go.sum`) and SHA-pinned GitHub Actions up to date (backed by `.github/dependabot.yml` and `govulncheck` in CI) and fix reachable vulnerabilities before releasing.

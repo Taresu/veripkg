@@ -89,3 +89,10 @@ See the README FAQ for the full explanation and the ProtonVPN case.
   keep the dependency/supply-chain surface minimal for a security tool.
 - PGP is pure-Go (ProtonMail `go-crypto/openpgp`) so the binary stays
   self-contained; do not reintroduce a dependency on system `gpg`.
+
+## Continuous GitHub Security Review
+
+See `AGENTS.md` for the standing rule: regularly audit `security_and_analysis`,
+Dependabot, Code Scanning, Security Advisories, Secret Scanning, and `SECURITY.md`
+via `gh api`, keeping Go dependencies and SHA-pinned Actions updated (`.github/dependabot.yml`
++ CI `govulncheck`).
