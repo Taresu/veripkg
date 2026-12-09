@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/Taresu/veripkg/internal/manifest"
+	"github.com/Taresu/veripkg/internal/verify"
 )
 
 // cmdPin verifies a file and, only if it passes, records it in the manifest so
@@ -17,13 +18,16 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("pin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
-		sums     = fs.String("sums", "", "URL/path to SHA256SUMS")
-		sig      = fs.String("sig", "", "URL/path to the detached signature over the sums")
-		key      = fs.String("key", "", "require this signing-key fingerprint")
-		hash     = fs.String("hash", "", "expected sha256 hex (pinned-hash tier)")
-		config   = fs.String("config", keystoreDefault(), "config directory for trusted keys")
-		manifile = fs.String("manifest", manifest.DefaultName, "manifest path to write")
-		asJSON   = fs.Bool("json", false, "machine-readable JSON output")
+		sums      = fs.String("sums", "", "URL/path to SHA256SUMS")
+		sig       = fs.String("sig", "", "URL/path to the detached signature over the sums")
+		key       = fs.String("key", "", "require this signing-key full fingerprint (40/64 hex chars)")
+		hash      = fs.String("hash", "", "expected sha256 hex (pinned-hash tier)")
+		sumsName  = fs.String("name", "", "name to look up in the sums file (default: file's base name)")
+		minTier   = fs.String("min-tier", "pinned", "minimum required trust tier (signed or pinned)")
+		allowHTTP = fs.Bool("allow-http", false, "allow insecure http:// URLs when fetching sums/sig")
+		config    = fs.String("config", keystoreDefault(), "config directory for trusted keys")
+		manifile  = fs.String("manifest", manifest.DefaultName, "manifest path to write")
+		asJSON    = fs.Bool("json", false, "machine-readable JSON output")
 	)
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "usage: veripkg pin <name> <file> [--sums URL --sig URL | --hash HEX]\n\n")
@@ -37,9 +41,15 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 	}
 	name, file := fs.Arg(0), fs.Arg(1)
 
+	minT, err := verify.ParseTier(*minTier)
+	if err != nil {
+		return errf(stderr, "%v", err)
+	}
+
 	r, err := verifyOne(context.Background(), verifyInput{
-		file: file, name: name, sumsRef: *sums, sigRef: *sig,
-		keyReq: *key, hash: *hash, configDir: *config,
+		file: file, name: *sumsName, sumsRef: *sums, sigRef: *sig,
+		keyReq: *key, hash: *hash, minTier: minT,
+		allowHTTP: *allowHTTP, configDir: *config,
 	})
 	if err != nil {
 		return errf(stderr, "%v", err)
@@ -60,7 +70,7 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 		stored = rel
 	}
 	m.Upsert(manifest.Entry{
-		Name: name, File: stored, Hash: r.ExpectedHash,
+		Name: name, File: stored, SumsName: *sumsName, Hash: r.ExpectedHash,
 		SumsURL: *sums, SigURL: *sig, KeyFingerprint: r.KeyFingerprint,
 		Tier: r.Tier.String(),
 	})

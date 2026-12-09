@@ -39,6 +39,7 @@ COMMANDS:
     verify       Verify a file (or, with no file, re-check the manifest)
     pin          Verify a file and record it in the manifest for re-checking
     trust-key    Record a GPG public key as trusted (for signed verification)
+    untrust-key  Remove a trusted GPG public key by fingerprint
     keys         List trusted key fingerprints
     version      Print version
 
@@ -83,6 +84,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdPin(rest, stdout, stderr)
 	case "trust-key":
 		return cmdTrustKey(rest, stdout, stderr)
+	case "untrust-key", "remove-key":
+		return cmdUntrustKey(rest, stdout, stderr)
 	case "keys":
 		return cmdKeys(rest, stdout, stderr)
 	case "version", "--version", "-v":

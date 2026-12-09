@@ -16,21 +16,32 @@ import (
 
 // verifyInput fully describes one verification attempt.
 type verifyInput struct {
-	file      string // local path or file:// URL of the artifact
-	name      string // name to look up in sums; defaults to base(file)
-	sumsRef   string // URL/path to SHA256SUMS
-	sigRef    string // URL/path to detached signature over the sums
-	keyReq    string // required signing-key fingerprint (optional)
-	hash      string // pinned expected hash (optional)
+	file      string      // local path or file:// URL of the artifact
+	name      string      // name to look up in sums; defaults to base(file)
+	sumsRef   string      // URL/path to SHA256SUMS
+	sigRef    string      // URL/path to detached signature over the sums
+	keyReq    string      // required signing-key full fingerprint (optional)
+	hash      string      // pinned expected hash (optional)
+	minTier   verify.Tier // minimum acceptable trust tier
+	allowHTTP bool        // allow insecure http:// URLs for sums/sig
 	configDir string
 }
 
 // verifyOne runs the trust-tier orchestration. The returned error signals an
 // operational failure (bad input, missing file, fetch error) — exit code 1.
 // A non-error return always carries a Result whose tier decides success vs.
-// refusal. Signed verification is attempted first; a user-pinned hash is only
-// a fallback when signing material is absent or the signed attempt refuses.
+// refusal. Signed verification never silently downgrades to a pinned hash.
 func verifyOne(ctx context.Context, in verifyInput) (verify.Result, error) {
+	var reqFpr string
+	if strings.TrimSpace(in.keyReq) != "" {
+		var err error
+		reqFpr, err = pgp.ValidateFingerprint(in.keyReq)
+		if err != nil {
+			return verify.Result{}, err
+		}
+	}
+	in.keyReq = reqFpr
+
 	path, ok := fetcher.LocalPath(in.file)
 	if !ok {
 		return verify.Result{}, fmt.Errorf("%s: the file to verify must be local (got a remote URL)", in.file)
@@ -61,22 +72,38 @@ func verifyOne(ctx context.Context, in verifyInput) (verify.Result, error) {
 		if opErr != nil {
 			return verify.Result{}, opErr
 		}
-		if r.Tier.OK() || !hasPin {
+		if !r.Tier.OK() {
 			return r, nil
 		}
-		// Signed attempt refused but a pinned hash is available: fall back.
+		if hasPin {
+			pinRes := verify.PinnedHash(path, actual, in.hash)
+			if !pinRes.Tier.OK() {
+				return verify.Result{
+					Tier:           verify.TierUnverified,
+					File:           path,
+					ActualHash:     actual,
+					ExpectedHash:   pinRes.ExpectedHash,
+					KeyFingerprint: r.KeyFingerprint,
+					Reason:         fmt.Sprintf("matched signed sums, but pinned hash check failed: %s", pinRes.Reason),
+				}, nil
+			}
+		}
+		return verify.EnforceMinTier(r, in.minTier), nil
 	}
-	return verify.PinnedHash(path, actual, in.hash), nil
+
+	r := verify.PinnedHash(path, actual, in.hash)
+	return verify.EnforceMinTier(r, in.minTier), nil
 }
 
 // attemptSigned fetches the sums + signature, verifies the signature against the
 // trusted keystore, and checks the file's hash against the signed sums.
 func attemptSigned(ctx context.Context, in verifyInput, path, name, actual string) (verify.Result, error) {
-	sumsData, err := fetcher.Fetch(ctx, in.sumsRef)
+	fetchOpts := fetcher.Options{AllowHTTP: in.allowHTTP}
+	sumsData, err := fetcher.FetchWithOptions(ctx, in.sumsRef, fetchOpts)
 	if err != nil {
 		return verify.Result{}, err
 	}
-	sigData, err := fetcher.Fetch(ctx, in.sigRef)
+	sigData, err := fetcher.FetchWithOptions(ctx, in.sigRef, fetchOpts)
 	if err != nil {
 		return verify.Result{}, err
 	}
@@ -100,13 +127,13 @@ func attemptSigned(ctx context.Context, in verifyInput, path, name, actual strin
 	fpr, err := pgp.VerifyDetached(keyring, sumsData, sigData)
 	if err != nil {
 		base.Tier = verify.TierUnverified
-		base.Reason = "sums signature did not verify against any trusted key; import the signer's key with 'veripkg trust-key <keyfile>' if you trust it"
+		base.Reason = classifySignatureError(err)
 		return base, nil
 	}
-	if req := strings.ToUpper(strings.TrimSpace(in.keyReq)); req != "" && !strings.HasSuffix(fpr, req) {
+	if in.keyReq != "" && fpr != in.keyReq {
 		base.Tier = verify.TierUnverified
 		base.KeyFingerprint = fpr
-		base.Reason = fmt.Sprintf("sums signed by %s, but --key required %s", fpr, req)
+		base.Reason = fmt.Sprintf("sums signed by %s, but --key required %s", fpr, in.keyReq)
 		return base, nil
 	}
 
@@ -115,4 +142,21 @@ func attemptSigned(ctx context.Context, in verifyInput, path, name, actual strin
 		return verify.Result{}, fmt.Errorf("parsing sums: %w", err)
 	}
 	return verify.SignedSums(path, name, actual, sums, fpr), nil
+}
+
+func classifySignatureError(err error) string {
+	switch {
+	case pgp.IsKeyRevoked(err):
+		return "signing key has been REVOKED — do not trust this file"
+	case pgp.IsKeyExpired(err):
+		return "signing key has expired"
+	case pgp.IsSignatureExpired(err):
+		return "sums signature has expired"
+	case pgp.IsWeakAlgorithm(err):
+		return fmt.Sprintf("sums signature uses a rejected weak algorithm (%v)", err)
+	case pgp.IsUnknownIssuer(err):
+		return "sums signature did not verify against any trusted key; import the signer's key with 'veripkg trust-key <keyfile>' if you trust it"
+	default:
+		return fmt.Sprintf("sums signature verification failed: %v", err)
+	}
 }

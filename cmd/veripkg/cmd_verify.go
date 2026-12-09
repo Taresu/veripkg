@@ -6,22 +6,26 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 
 	"github.com/Taresu/veripkg/internal/manifest"
+	"github.com/Taresu/veripkg/internal/verify"
 )
 
 func cmdVerify(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
-		sums     = fs.String("sums", "", "URL/path to SHA256SUMS (with -sig, enables signed verification)")
-		sig      = fs.String("sig", "", "URL/path to the detached signature over the sums file")
-		key      = fs.String("key", "", "require this signing-key fingerprint (full fingerprint recommended)")
-		hash     = fs.String("hash", "", "expected sha256 hex (pinned-hash tier)")
-		name     = fs.String("name", "", "name to look up in the sums file (default: file's base name)")
-		config   = fs.String("config", keystoreDefault(), "config directory for trusted keys")
-		manifile = fs.String("manifest", manifest.DefaultName, "manifest path for no-argument re-check")
-		asJSON   = fs.Bool("json", false, "machine-readable JSON output")
+		sums      = fs.String("sums", "", "URL/path to SHA256SUMS (with -sig, enables signed verification)")
+		sig       = fs.String("sig", "", "URL/path to the detached signature over the sums file")
+		key       = fs.String("key", "", "require this signing-key full fingerprint (40/64 hex chars)")
+		hash      = fs.String("hash", "", "expected sha256 hex (pinned-hash tier)")
+		name      = fs.String("name", "", "name to look up in the sums file (default: file's base name)")
+		minTier   = fs.String("min-tier", "pinned", "minimum required trust tier (signed or pinned)")
+		allowHTTP = fs.Bool("allow-http", false, "allow insecure http:// URLs when fetching sums/sig")
+		config    = fs.String("config", keystoreDefault(), "config directory for trusted keys")
+		manifile  = fs.String("manifest", manifest.DefaultName, "manifest path for no-argument re-check")
+		asJSON    = fs.Bool("json", false, "machine-readable JSON output")
 	)
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "usage: veripkg verify <file> [options]\n"+
@@ -32,9 +36,14 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 
+	minT, err := verify.ParseTier(*minTier)
+	if err != nil {
+		return errf(stderr, "%v", err)
+	}
+
 	// No file argument → re-check the manifest (idempotent).
 	if fs.NArg() == 0 {
-		return recheckManifest(*manifile, *config, *asJSON, stdout, stderr)
+		return recheckManifest(*manifile, *config, minT, *allowHTTP, *asJSON, stdout, stderr)
 	}
 	if fs.NArg() > 1 {
 		return errf(stderr, "verify takes at most one file (got %d)", fs.NArg())
@@ -47,6 +56,8 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 		sigRef:    *sig,
 		keyReq:    *key,
 		hash:      *hash,
+		minTier:   minT,
+		allowHTTP: *allowHTTP,
 		configDir: *config,
 	}
 	r, err := verifyOne(context.Background(), in)
@@ -58,7 +69,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 
 // recheckManifest re-verifies every pinned entry. Exit code is verified only if
 // all entries pass; any refusal yields exitRefused, any operational error exitError.
-func recheckManifest(path, config string, asJSON bool, stdout, stderr io.Writer) int {
+func recheckManifest(path, config string, cliMinTier verify.Tier, allowHTTP, asJSON bool, stdout, stderr io.Writer) int {
 	m, err := manifest.Load(path)
 	if err != nil {
 		return errf(stderr, "%v", err)
@@ -67,25 +78,51 @@ func recheckManifest(path, config string, asJSON bool, stdout, stderr io.Writer)
 		return errf(stderr, "no manifest entries to check (looked in %s)", path)
 	}
 	base := filepath.Dir(path)
-	worst := exitVerified
+	hadRefused := false
+	hadError := false
 	for _, e := range m.Entries {
-		file := e.File
-		if !filepath.IsAbs(file) {
-			file = filepath.Join(base, file)
+		file, ferr := resolveManifestFile(base, e.File)
+		if ferr != nil {
+			fmt.Fprintf(stderr, "error: %s: %v\n", e.Name, ferr)
+			hadError = true
+			continue
+		}
+		entryMinTier := cliMinTier
+		if e.Tier != "" {
+			if parsed, perr := verify.ParseTier(e.Tier); perr == nil && parsed > entryMinTier {
+				entryMinTier = parsed
+			}
 		}
 		r, err := verifyOne(context.Background(), verifyInput{
-			file: file, name: e.Name, sumsRef: e.SumsURL, sigRef: e.SigURL,
-			keyReq: e.KeyFingerprint, hash: e.Hash, configDir: config,
+			file: file, name: e.SumsName, sumsRef: e.SumsURL, sigRef: e.SigURL,
+			keyReq: e.KeyFingerprint, hash: e.Hash, minTier: entryMinTier,
+			allowHTTP: allowHTTP, configDir: config,
 		})
 		if err != nil {
 			fmt.Fprintf(stderr, "error: %s: %v\n", e.Name, err)
-			worst = exitError
+			hadError = true
 			continue
 		}
-		code := report(stdout, r, asJSON)
-		if code == exitRefused && worst == exitVerified {
-			worst = exitRefused
+		if code := report(stdout, r, asJSON); code == exitRefused {
+			hadRefused = true
 		}
 	}
-	return worst
+	if hadRefused {
+		return exitRefused
+	}
+	if hadError {
+		return exitError
+	}
+	return exitVerified
+}
+
+func resolveManifestFile(base, entryFile string) (string, error) {
+	if filepath.IsAbs(entryFile) {
+		return "", fmt.Errorf("unsafe absolute file path %q in manifest", entryFile)
+	}
+	clean := filepath.Clean(entryFile)
+	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("unsafe path traversal %q in manifest", entryFile)
+	}
+	return filepath.Join(base, clean), nil
 }
