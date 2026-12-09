@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import worker, { BASE_PATH, SECURITY_HEADERS } from './worker.js';
+import worker, { CANONICAL_ORIGIN, SECURITY_HEADERS } from './worker.js';
 
 function assertSecurityHeaders(response) {
   for (const [name, expected] of Object.entries(SECURITY_HEADERS)) {
@@ -11,6 +11,13 @@ function assertSecurityHeaders(response) {
       `${name} must match strict security policy`,
     );
   }
+}
+
+function contentTypeFor(pathname) {
+  if (pathname.endsWith('.css')) return 'text/css; charset=utf-8';
+  if (pathname.endsWith('.xml')) return 'application/xml; charset=utf-8';
+  if (pathname.endsWith('.txt')) return 'text/plain; charset=utf-8';
+  return 'text/html; charset=utf-8';
 }
 
 function createEnv(handler) {
@@ -26,9 +33,7 @@ function createEnv(handler) {
           return new Response('asset-ok', {
             status: 200,
             headers: {
-              'Content-Type': url.pathname.endsWith('.css')
-                ? 'text/css; charset=utf-8'
-                : 'text/html; charset=utf-8',
+              'Content-Type': contentTypeFor(url.pathname),
               ETag: '"test-etag"',
             },
           });
@@ -38,89 +43,53 @@ function createEnv(handler) {
   };
 }
 
-test('redirects /veripkg and /veripkg/index.html canonically to /veripkg/', async () => {
-  for (const pathname of [BASE_PATH, `${BASE_PATH}/index.html`]) {
+test('serves root HTML, stylesheets, robots.txt, and sitemap.xml with security headers', async () => {
+  const { env, seenPaths } = createEnv();
+
+  for (const [pathname, expectedType] of [
+    ['/', 'text/html; charset=utf-8'],
+    ['/styles.css', 'text/css; charset=utf-8'],
+    ['/robots.txt', 'text/plain; charset=utf-8'],
+    ['/sitemap.xml', 'application/xml; charset=utf-8'],
+  ]) {
+    const response = await worker.fetch(new Request(`${CANONICAL_ORIGIN}${pathname}`), env);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), expectedType);
+    assert.equal(response.headers.get('etag'), '"test-etag"');
+    assert.equal(await response.text(), 'asset-ok');
+    assertSecurityHeaders(response);
+  }
+
+  assert.deepEqual(seenPaths, ['/', '/styles.css', '/robots.txt', '/sitemap.xml']);
+});
+
+test('redirects /index.html canonically to /', async () => {
+  const { env, seenPaths } = createEnv();
+  const response = await worker.fetch(new Request(`${CANONICAL_ORIGIN}/index.html`), env);
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.get('location'), '/');
+  assert.deepEqual(seenPaths, []);
+  assertSecurityHeaders(response);
+});
+
+test('redirects legacy /veripkg paths to canonical subdomain origin', async () => {
+  for (const pathname of ['/veripkg', '/veripkg/', '/veripkg/styles.css']) {
     const { env, seenPaths } = createEnv();
-    const response = await worker.fetch(new Request(`https://thales-salata.dev${pathname}`), env);
+    const response = await worker.fetch(
+      new Request(`https://thales-salata.dev${pathname}`),
+      env,
+    );
     assert.equal(response.status, 301);
-    assert.equal(response.headers.get('location'), `${BASE_PATH}/`);
+    assert.equal(response.headers.get('location'), `${CANONICAL_ORIGIN}/`);
     assert.deepEqual(seenPaths, []);
     assertSecurityHeaders(response);
   }
 });
 
-test('strips /veripkg prefix for mounted HTML and static assets while preserving metadata', async () => {
-  const { env, seenPaths } = createEnv();
-
-  const htmlRes = await worker.fetch(new Request('https://thales-salata.dev/veripkg/'), env);
-  assert.equal(htmlRes.status, 200);
-  assert.equal(htmlRes.headers.get('content-type'), 'text/html; charset=utf-8');
-  assert.equal(htmlRes.headers.get('etag'), '"test-etag"');
-  assert.equal(await htmlRes.text(), 'asset-ok');
-  assertSecurityHeaders(htmlRes);
-
-  const cssRes = await worker.fetch(
-    new Request('https://thales-salata.dev/veripkg/styles.css'),
-    env,
-  );
-  assert.equal(cssRes.status, 200);
-  assert.equal(cssRes.headers.get('content-type'), 'text/css; charset=utf-8');
-  assert.equal(await cssRes.text(), 'asset-ok');
-  assertSecurityHeaders(cssRes);
-
-  assert.deepEqual(seenPaths, ['/', '/styles.css']);
-});
-
-test('passes direct root paths through unchanged (e.g., workers.dev)', async () => {
-  const { env, seenPaths } = createEnv();
-
-  const rootRes = await worker.fetch(new Request('https://veripkg.example.workers.dev/'), env);
-  assert.equal(rootRes.status, 200);
-  assertSecurityHeaders(rootRes);
-
-  const jsRes = await worker.fetch(
-    new Request('https://veripkg.example.workers.dev/app.js'),
-    env,
-  );
-  assert.equal(jsRes.status, 200);
-  assertSecurityHeaders(jsRes);
-
-  assert.deepEqual(seenPaths, ['/', '/app.js']);
-});
-
-test('rewrites relative same-origin redirects under /veripkg/ without rewriting protocol-relative URLs', async () => {
-  const relEnv = createEnv(
-    () =>
-      new Response(null, {
-        status: 307,
-        headers: { Location: '/docs/' },
-      }),
-  );
-  const relRes = await worker.fetch(new Request('https://thales-salata.dev/veripkg/docs'), relEnv.env);
-  assert.equal(relRes.status, 307);
-  assert.equal(relRes.headers.get('location'), '/veripkg/docs/');
-  assertSecurityHeaders(relRes);
-
-  const protoRelEnv = createEnv(
-    () =>
-      new Response(null, {
-        status: 302,
-        headers: { Location: '//evil.example/phish' },
-      }),
-  );
-  const protoRelRes = await worker.fetch(
-    new Request('https://thales-salata.dev/veripkg/redirect'),
-    protoRelEnv.env,
-  );
-  assert.equal(protoRelRes.status, 302);
-  assert.equal(protoRelRes.headers.get('location'), '//evil.example/phish');
-  assertSecurityHeaders(protoRelRes);
-});
-
 test('rejects non-GET/HEAD requests with 405 and security headers', async () => {
   const { env, seenPaths } = createEnv();
   const response = await worker.fetch(
-    new Request('https://thales-salata.dev/veripkg/', { method: 'POST' }),
+    new Request(`${CANONICAL_ORIGIN}/`, { method: 'POST' }),
     env,
   );
   assert.equal(response.status, 405);
@@ -131,17 +100,18 @@ test('rejects non-GET/HEAD requests with 405 and security headers', async () => 
 
 test('blocks dotfiles, encoded path traversal, and malformed percent-encoding before touching ASSETS', async () => {
   const cases = [
-    ['/veripkg/.nojekyll', 404],
-    ['/veripkg/..%2fgo.mod', 404],
-    ['/veripkg/%2e%2e%2fgo.mod', 404],
-    ['/veripkg/sub/..%5cgo.mod', 404],
-    ['/veripkg/%00', 404],
-    ['/veripkg/%E0%A4%A', 400],
+    ['/.nojekyll', 404],
+    ['/.git/config', 404],
+    ['/..%2fgo.mod', 404],
+    ['/%2e%2e%2fgo.mod', 404],
+    ['/sub/..%5cgo.mod', 404],
+    ['/%00', 404],
+    ['/%E0%A4%A', 400],
   ];
 
   for (const [pathname, expectedStatus] of cases) {
     const { env, seenPaths } = createEnv();
-    const response = await worker.fetch(new Request(`https://thales-salata.dev${pathname}`), env);
+    const response = await worker.fetch(new Request(`${CANONICAL_ORIGIN}${pathname}`), env);
     assert.equal(response.status, expectedStatus, `${pathname} must return ${expectedStatus}`);
     assert.deepEqual(seenPaths, [], `${pathname} must not invoke ASSETS.fetch`);
     assertSecurityHeaders(response);
@@ -149,7 +119,7 @@ test('blocks dotfiles, encoded path traversal, and malformed percent-encoding be
 });
 
 test('fails closed with 503 when ASSETS binding is missing and 500 when ASSETS throws', async () => {
-  const missingRes = await worker.fetch(new Request('https://thales-salata.dev/veripkg/'), {});
+  const missingRes = await worker.fetch(new Request(`${CANONICAL_ORIGIN}/`), {});
   assert.equal(missingRes.status, 503);
   assertSecurityHeaders(missingRes);
 
@@ -160,7 +130,7 @@ test('fails closed with 503 when ASSETS binding is missing and 500 when ASSETS t
       },
     },
   };
-  const errRes = await worker.fetch(new Request('https://thales-salata.dev/veripkg/'), throwingEnv);
+  const errRes = await worker.fetch(new Request(`${CANONICAL_ORIGIN}/`), throwingEnv);
   assert.equal(errRes.status, 500);
   assertSecurityHeaders(errRes);
 });

@@ -1,4 +1,4 @@
-export const BASE_PATH = '/veripkg';
+export const CANONICAL_ORIGIN = 'https://veripkg.thales-salata.dev';
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
@@ -77,19 +77,25 @@ export default {
 
       const url = new URL(request.url);
 
-      if (url.pathname === BASE_PATH || url.pathname === `${BASE_PATH}/index.html`) {
+      if (url.pathname === '/index.html') {
         return withSecurityHeaders(
           new Response(null, {
             status: 301,
-            headers: { Location: `${BASE_PATH}/` },
+            headers: { Location: '/' },
           }),
         );
       }
 
-      const isMounted = url.pathname.startsWith(`${BASE_PATH}/`);
-      const assetPath = isMounted ? url.pathname.slice(BASE_PATH.length) : url.pathname;
+      if (url.pathname === '/veripkg' || url.pathname.startsWith('/veripkg/')) {
+        return withSecurityHeaders(
+          new Response(null, {
+            status: 301,
+            headers: { Location: `${CANONICAL_ORIGIN}/` },
+          }),
+        );
+      }
 
-      const pathCheck = isSafeAssetPath(assetPath);
+      const pathCheck = isSafeAssetPath(url.pathname);
       if (!pathCheck.ok) {
         return plainTextError(pathCheck.status === 400 ? 'Bad Request' : 'Not Found', pathCheck.status);
       }
@@ -98,30 +104,8 @@ export default {
         return plainTextError('Service unavailable', 503);
       }
 
-      const assetUrl = new URL(url.href);
-      assetUrl.pathname = assetPath;
-
-      const upstream = await env.ASSETS.fetch(
-        new Request(assetUrl, {
-          method: request.method,
-          headers: request.headers,
-        }),
-      );
-
-      const overrides = {};
-      if (isMounted && upstream.status >= 300 && upstream.status < 400) {
-        const location = upstream.headers.get('Location');
-        if (
-          location &&
-          location.startsWith('/') &&
-          !location.startsWith('//') &&
-          !location.startsWith(`${BASE_PATH}/`)
-        ) {
-          overrides.Location = `${BASE_PATH}${location}`;
-        }
-      }
-
-      return withSecurityHeaders(upstream, overrides);
+      const upstream = await env.ASSETS.fetch(request);
+      return withSecurityHeaders(upstream);
     } catch (error) {
       let pathname = '';
       try {

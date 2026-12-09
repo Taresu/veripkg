@@ -12,7 +12,7 @@
   <a href="https://pkg.go.dev/github.com/Taresu/veripkg"><img src="https://pkg.go.dev/badge/github.com/Taresu/veripkg.svg" alt="Go Reference"></a>
   <a href="https://go.dev/doc/install"><img src="https://img.shields.io/github/go-mod/go-version/Taresu/veripkg" alt="Go version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Taresu/veripkg" alt="License: MIT"></a>
-  <a href="https://thales-salata.dev/veripkg/"><img src="https://img.shields.io/badge/docs-landing%20page-10b981" alt="Landing Page"></a>
+  <a href="https://veripkg.thales-salata.dev/"><img src="https://img.shields.io/badge/docs-landing%20page-10b981" alt="Landing Page"></a>
   <a href="#deep-dives"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue" alt="Platforms"></a>
 </p>
 
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="https://thales-salata.dev/veripkg/">Documentation &amp; Landing Page</a> ·
+  <a href="https://veripkg.thales-salata.dev/">Documentation &amp; Landing Page</a> ·
   <a href="docs/SECURITY.md">Security Model &amp; Architecture</a> ·
   <a href="docs/AI_AGENTS.md">AI Agents Guide</a> ·
   <a href="docs/REFERENCES.md">Technical References</a>
