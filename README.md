@@ -40,7 +40,7 @@
 | `VERIFIED (pinned hash)` | Matched a 64-hex SHA-256 hash recorded earlier (integrity only; authenticity depends on pin origin). | `0` |
 | `UNVERIFIED` | No independent trusted source, failed/revoked/expired signature, or `--min-tier` violation. | `2` |
 
-Exit code `1` indicates an operational error (missing file, bad flags, HTTP/network failure, invalid fingerprint). Add `--json` for machine-readable output.
+Exit code `1` indicates an operational error (missing file, bad flags, HTTP/network failure, invalid fingerprint). TTY output is automatically color-styled (honoring `NO_COLOR` / `CLICOLOR_FORCE`); pipes and `--json` remain clean plain output.
 
 ### Commands
 
@@ -66,6 +66,14 @@ veripkg verify app-1.2.3.tar.gz \
   --sums https://example.com/SHA256SUMS \
   --sig  https://example.com/SHA256SUMS.asc
 ```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/demo-light.svg">
+    <img alt="veripkg terminal preview showing VERIFIED (signed) exit 0 and UNVERIFIED exit 2" src="docs/assets/demo-dark.svg" width="920">
+  </picture>
+</p>
 
 ---
 

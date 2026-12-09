@@ -56,7 +56,8 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 	}
 	code := report(stdout, r, *asJSON)
 	if !r.Tier.OK() {
-		fmt.Fprintln(stderr, "refusing to pin: verification did not pass")
+		pErr := newPalette(stderr)
+		fmt.Fprintln(stderr, pErr.boldRed("✗ refusing to pin: verification did not pass"))
 		return code
 	}
 
@@ -77,6 +78,9 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 	if err := manifest.Save(*manifile, m); err != nil {
 		return errf(stderr, "%v", err)
 	}
-	fmt.Fprintf(stdout, "pinned %q to %s\n", name, *manifile)
+	if !*asJSON {
+		pOut := newPalette(stdout)
+		fmt.Fprintf(stdout, "%s pinned %q to %s\n", pOut.boldGreen("✓"), name, *manifile)
+	}
 	return exitVerified
 }

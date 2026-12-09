@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 356" width="920" height="356" role="img" aria-labelledby="title desc">
+  <title id="title">veripkg terminal preview (dark theme)</title>
+  <desc id="desc">Terminal demonstration showing signed verification exit 0 and unverified same-origin refusal exit 2</desc>
+
+  <!-- Window frame -->
+  <rect x="1" y="1" width="918" height="354" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <!-- Title bar -->
+  <path d="M1 15 A14 14 0 0 1 15 1 H905 A14 14 0 0 1 919 15 V40 H1 Z" fill="#161b22"/>
+  <line x1="1" y1="40" x2="919" y2="40" stroke="#21262d" stroke-width="1"/>
+  <circle cx="24" cy="20" r="6" fill="#f85149" fill-opacity="0.85"/>
+  <circle cx="44" cy="20" r="6" fill="#d29922" fill-opacity="0.85"/>
+  <circle cx="64" cy="20" r="6" fill="#3fb950" fill-opacity="0.85"/>
+  <text x="460" y="24" text-anchor="middle" fill="#8b949e" font-size="12.5" font-weight="600"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">veripkg — terminal preview</text>
+
+  <!-- Terminal body -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5">
+    <!-- Command 1: Signed verification -->
+    <text x="28" y="74" fill="#34d399" font-weight="700">$</text>
+    <text x="44" y="74" fill="#e6edf3">veripkg verify terraform_1.9.8_linux_amd64.zip --min-tier signed \</text>
+    <text x="44" y="95" fill="#8b949e">  --key C874011F...72D7468F --sums SHA256SUMS --sig SHA256SUMS.sig</text>
+
+    <text x="28" y="128" fill="#34d399" font-weight="700">&#x2713; VERIFIED (signed)</text>
+    <text x="208" y="128" fill="#f0f6fc" font-weight="700">terraform_1.9.8_linux_amd64.zip</text>
+    <rect x="826" y="110" width="66" height="22" rx="6" fill="#10b981" fill-opacity="0.18"/>
+    <text x="859" y="125" text-anchor="middle" fill="#6ee7b7" font-size="12" font-weight="700">exit 0</text>
+
+    <text x="44" y="152" fill="#6e7681">&#x251C;&#x2500; reason</text>
+    <text x="140" y="152" fill="#c9d1d9">matched signed sums (key C874011F0AB405110D02105534365D9472D7468F)</text>
+    <text x="44" y="173" fill="#6e7681">&#x251C;&#x2500; sha256</text>
+    <text x="140" y="173" fill="#8b949e">9c2a4f8b6d0e1c4b7f5a90e2d1b6e4c8309a7f1e8b3c6d5a2e4f1b0c8a9d7e31</text>
+    <text x="44" y="194" fill="#6e7681">&#x2514;&#x2500; key</text>
+    <text x="140" y="194" fill="#39c5cf">C874011F0AB405110D02105534365D9472D7468F</text>
+
+    <line x1="28" y1="216" x2="892" y2="216" stroke="#21262d" stroke-width="1"/>
+
+    <!-- Command 2: Refusal without trusted anchor -->
+    <text x="28" y="246" fill="#fb7185" font-weight="700">$</text>
+    <text x="44" y="246" fill="#e6edf3">veripkg verify install.sh --sums https://example.com/SHA256SUMS</text>
+
+    <text x="28" y="279" fill="#fb7185" font-weight="700">&#x2717; UNVERIFIED</text>
+    <text x="152" y="279" fill="#f0f6fc" font-weight="700">install.sh</text>
+    <rect x="826" y="261" width="66" height="22" rx="6" fill="#f43f5e" fill-opacity="0.18"/>
+    <text x="859" y="276" text-anchor="middle" fill="#fda4af" font-size="12" font-weight="700">exit 2</text>
+
+    <text x="44" y="303" fill="#6e7681">&#x251C;&#x2500; reason</text>
+    <text x="140" y="303" fill="#c9d1d9">no trusted source given; pass --sums with --sig, or --hash</text>
+    <text x="44" y="324" fill="#6e7681">&#x2514;&#x2500; sha256</text>
+    <text x="140" y="324" fill="#8b949e">e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</text>
+  </g>
+</svg>

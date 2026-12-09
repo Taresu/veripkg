@@ -56,19 +56,21 @@ func cmdTrustKey(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return errf(stderr, "%v", err)
 	}
+	pOut := newPalette(stdout)
+	pErr := newPalette(stderr)
 	for _, res := range results {
 		if res.RevocationRecorded {
-			fmt.Fprintf(stdout, "recorded revocation for key %s\n", res.Info.Fingerprint)
+			fmt.Fprintf(stdout, "%s recorded revocation for key %s\n", pOut.boldYellow("!"), pOut.bold(res.Info.Fingerprint))
 			continue
 		}
 		if len(res.Info.UserIDs) > 0 {
-			fmt.Fprintf(stdout, "trusted key %s (%s)\n", res.Info.Fingerprint, strings.Join(res.Info.UserIDs, ", "))
+			fmt.Fprintf(stdout, "%s trusted key %s %s\n", pOut.boldGreen("✓"), pOut.bold(res.Info.Fingerprint), pOut.dim("("+strings.Join(res.Info.UserIDs, ", ")+")"))
 		} else {
-			fmt.Fprintf(stdout, "trusted key %s\n", res.Info.Fingerprint)
+			fmt.Fprintf(stdout, "%s trusted key %s\n", pOut.boldGreen("✓"), pOut.bold(res.Info.Fingerprint))
 		}
 	}
 	if strings.TrimSpace(*expectFpr) == "" {
-		fmt.Fprintln(stderr, "confirm these fingerprints against an independent source before relying on them.")
+		fmt.Fprintln(stderr, pErr.yellow("! confirm these fingerprints against an independent source before relying on them."))
 	}
 	return exitVerified
 }
@@ -99,7 +101,8 @@ func cmdUntrustKey(args []string, stdout, stderr io.Writer) int {
 	if err := store.Remove(fpr); err != nil {
 		return errf(stderr, "%v", err)
 	}
-	fmt.Fprintf(stdout, "untrusted key %s\n", fpr)
+	pOut := newPalette(stdout)
+	fmt.Fprintf(stdout, "%s untrusted key %s\n", pOut.boldGreen("✓"), pOut.bold(fpr))
 	return exitVerified
 }
 
@@ -119,29 +122,39 @@ func cmdKeys(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return errf(stderr, "%v", err)
 	}
+	pOut := newPalette(stdout)
 	if len(infos) == 0 {
-		fmt.Fprintln(stdout, "no trusted keys")
+		fmt.Fprintln(stdout, pOut.dim("no trusted keys"))
 		return exitVerified
 	}
 	for _, info := range infos {
+		glyph := pOut.green("●")
 		var flags []string
 		if info.Revoked {
-			flags = append(flags, "REVOKED")
+			glyph = pOut.boldRed("✗")
+			flags = append(flags, pOut.boldRed("[REVOKED]"))
 		}
 		if info.Expired {
-			flags = append(flags, "EXPIRED")
+			if !info.Revoked {
+				glyph = pOut.boldYellow("!")
+			}
+			flags = append(flags, pOut.boldYellow("[EXPIRED]"))
 		}
-		line := info.Fingerprint
+		var b strings.Builder
+		fmt.Fprintf(&b, "%s %s", glyph, pOut.bold(info.Fingerprint))
 		if len(flags) > 0 {
-			line += " [" + strings.Join(flags, ",") + "]"
+			b.WriteByte(' ')
+			b.WriteString(strings.Join(flags, " "))
 		}
 		if info.Expires != nil {
-			line += " (expires " + info.Expires.Format("2006-01-02") + ")"
+			b.WriteByte(' ')
+			b.WriteString(pOut.dim("(expires " + info.Expires.Format("2006-01-02") + ")"))
 		}
 		if len(info.UserIDs) > 0 {
-			line += "  " + strings.Join(info.UserIDs, ", ")
+			b.WriteString("  ")
+			b.WriteString(pOut.dim(strings.Join(info.UserIDs, ", ")))
 		}
-		fmt.Fprintln(stdout, line)
+		fmt.Fprintln(stdout, b.String())
 	}
 	return exitVerified
 }

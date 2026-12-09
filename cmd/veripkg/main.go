@@ -22,36 +22,6 @@ const (
 	exitRefused  = 2 // ran fine but could not verify: UNVERIFIED/refused
 )
 
-const banner = `
- ╭─────╮  ██╗   ██╗███████╗██████╗ ██╗██████╗ ██╗  ██╗ ██████╗
- │ ╔═╗ │  ██║   ██║██╔════╝██╔══██╗██║██╔══██╗██║ ██╔╝██╔════╝
- │ ╚✓╝ │  ██║   ██║█████╗  ██████╔╝██║██████╔╝█████╔╝ ██║  ███╗
- ╰──┬──╯  ╚██╗ ██╔╝██╔══╝  ██╔══██╗██║██╔═══╝ ██╔═██╗ ██║   ██║
-    ┴      ╚████╔╝ ███████╗██║  ██║██║██║     ██║  ██╗╚██████╔╝
-            ╚═══╝  ╚══════╝╚═╝  ╚═╝╚═╝╚═╝     ╚═╝  ╚═╝ ╚═════╝
-`
-
-const usage = `veripkg — verify out-of-band downloads against a trusted source
-
-USAGE:
-    veripkg <command> [options]
-
-COMMANDS:
-    verify       Verify a file (or, with no file, re-check the manifest)
-    pin          Verify a file and record it in the manifest for re-checking
-    trust-key    Record a GPG public key as trusted (for signed verification)
-    untrust-key  Remove a trusted GPG public key by fingerprint
-    keys         List trusted key fingerprints
-    version      Print version
-
-Run "veripkg <command> -h" for command-specific options.
-
-TRUST TIERS (printed on every verification):
-    VERIFIED (signed)        file matched a SHA256SUMS signed by a trusted key
-    VERIFIED (pinned hash)   file matched a hash you recorded earlier
-    UNVERIFIED               no independent trusted source — treated as failure
-`
-
 // version is injected at release time via -ldflags "-X main.version=vX.Y.Z".
 // When empty (plain `go build`/`go install`), resolveVersion falls back to the
 // module version embedded in the binary's build info, so `go install ...@vX.Y.Z`
@@ -74,7 +44,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s\n%s", banner, usage)
+		fmt.Fprintf(stderr, "%s\n%s", renderBanner(stderr), renderUsage(stderr))
 		return exitError
 	}
 	cmd, rest := args[0], args[1:]
@@ -91,19 +61,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdKeys(rest, stdout, stderr)
 	case "version", "--version", "-v":
 		// Banner to stderr keeps stdout a clean, parseable version line.
-		fmt.Fprintf(stderr, "%s\n", banner)
-		fmt.Fprintf(stdout, "veripkg %s\n", resolveVersion())
+		p := newPalette(stdout)
+		fmt.Fprintf(stderr, "%s\n", renderBanner(stderr))
+		fmt.Fprintf(stdout, "%s %s\n", p.bold("veripkg"), p.cyan(resolveVersion()))
 		return exitVerified
 	case "help", "-h", "--help":
-		fmt.Fprintf(stdout, "%s\n%s", banner, usage)
+		fmt.Fprintf(stdout, "%s\n%s", renderBanner(stdout), renderUsage(stdout))
 		return exitVerified
 	default:
-		fmt.Fprintf(stderr, "%s\nunknown command %q\n\n%s", banner, cmd, usage)
+		p := newPalette(stderr)
+		fmt.Fprintf(stderr, "%s\n%s %q\n\n%s", renderBanner(stderr), p.boldRed("unknown command"), cmd, renderUsage(stderr))
 		return exitError
 	}
 }
 
 func errf(w io.Writer, format string, a ...any) int {
-	fmt.Fprintf(w, "error: "+format+"\n", a...)
+	p := newPalette(w)
+	fmt.Fprintf(w, "%s "+format+"\n", append([]any{p.boldRed("error:")}, a...)...)
 	return exitError
 }

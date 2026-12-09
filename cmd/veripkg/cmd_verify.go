@@ -78,13 +78,14 @@ func recheckManifest(path, config string, cliMinTier verify.Tier, allowHTTP, asJ
 		return errf(stderr, "no manifest entries to check (looked in %s)", path)
 	}
 	base := filepath.Dir(path)
-	hadRefused := false
-	hadError := false
+	pErr := newPalette(stderr)
+	pOut := newPalette(stdout)
+	passed, refused, errored := 0, 0, 0
 	for _, e := range m.Entries {
 		file, ferr := resolveManifestFile(base, e.File)
 		if ferr != nil {
-			fmt.Fprintf(stderr, "error: %s: %v\n", e.Name, ferr)
-			hadError = true
+			fmt.Fprintf(stderr, "%s %s: %v\n", pErr.boldRed("error:"), e.Name, ferr)
+			errored++
 			continue
 		}
 		entryMinTier := cliMinTier
@@ -99,18 +100,33 @@ func recheckManifest(path, config string, cliMinTier verify.Tier, allowHTTP, asJ
 			allowHTTP: allowHTTP, configDir: config,
 		})
 		if err != nil {
-			fmt.Fprintf(stderr, "error: %s: %v\n", e.Name, err)
-			hadError = true
+			fmt.Fprintf(stderr, "%s %s: %v\n", pErr.boldRed("error:"), e.Name, err)
+			errored++
 			continue
 		}
 		if code := report(stdout, r, asJSON); code == exitRefused {
-			hadRefused = true
+			refused++
+		} else {
+			passed++
 		}
 	}
-	if hadRefused {
+	if !asJSON {
+		var parts []string
+		if passed > 0 {
+			parts = append(parts, pOut.boldGreen(fmt.Sprintf("✓ %d verified", passed)))
+		}
+		if refused > 0 {
+			parts = append(parts, pOut.boldRed(fmt.Sprintf("✗ %d refused", refused)))
+		}
+		if errored > 0 {
+			parts = append(parts, pOut.boldYellow(fmt.Sprintf("! %d errors", errored)))
+		}
+		fmt.Fprintf(stdout, "\n%s %s\n", strings.Join(parts, "  "), pOut.dim("("+path+")"))
+	}
+	if refused > 0 {
 		return exitRefused
 	}
-	if hadError {
+	if errored > 0 {
 		return exitError
 	}
 	return exitVerified

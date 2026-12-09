@@ -34,16 +34,42 @@ func report(w io.Writer, r verify.Result, asJSON bool) int {
 			Reason:         r.Reason,
 		})
 	} else {
-		mark := "✗"
-		if r.Tier.OK() {
-			mark = "✓"
+		p := newPalette(w)
+		var badge string
+		switch r.Tier {
+		case verify.TierSigned:
+			badge = p.boldGreen("✓ " + r.Tier.String())
+		case verify.TierPinnedHash:
+			badge = p.boldYellow("✓ " + r.Tier.String())
+		default:
+			badge = p.boldRed("✗ " + r.Tier.String())
 		}
-		fmt.Fprintf(w, "%s %s  %s\n", mark, r.Tier, r.File)
+		fmt.Fprintf(w, "%s  %s\n", badge, p.bold(r.File))
+
+		type row struct {
+			label string
+			value string
+		}
+		var rows []row
 		if r.Reason != "" {
-			fmt.Fprintf(w, "    %s\n", r.Reason)
+			rows = append(rows, row{"reason", r.Reason})
+		}
+		if r.ActualHash != "" {
+			rows = append(rows, row{"sha256", r.ActualHash})
 		}
 		if r.KeyFingerprint != "" {
-			fmt.Fprintf(w, "    key: %s\n", r.KeyFingerprint)
+			val := r.KeyFingerprint
+			if r.Tier == verify.TierSigned {
+				val = p.cyan(val)
+			}
+			rows = append(rows, row{"key", val})
+		}
+		for i, rw := range rows {
+			branch := "├─"
+			if i == len(rows)-1 {
+				branch = "└─"
+			}
+			fmt.Fprintf(w, "  %s %s  %s\n", p.dim(branch), p.dim(fmt.Sprintf("%-6s", rw.label)), rw.value)
 		}
 	}
 	if r.Tier.OK() {
