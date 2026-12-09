@@ -9,6 +9,7 @@ this file via `@AGENTS.md`).
 go build ./...                       # build
 go test ./...                        # all tests (unit + in-process integration)
 go test -run TestName ./pkg/path/    # a single test
+./scripts/test-scenarios.sh --json --require-gpg  # full 43-scenario suite (see docs/TESTING.md)
 go vet ./... && gofmt -l .           # must be clean; gofmt -w . to fix
 ```
 

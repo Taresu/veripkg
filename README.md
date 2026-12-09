@@ -25,6 +25,7 @@
   <a href="https://veripkg.thales-salata.dev/">Documentation &amp; Landing Page</a> ·
   <a href="docs/SECURITY.md">Security Model &amp; Architecture</a> ·
   <a href="docs/AI_AGENTS.md">AI Agents Guide</a> ·
+  <a href="docs/TESTING.md">Test Scenarios</a> ·
   <a href="docs/REFERENCES.md">Technical References</a>
 </p>
 

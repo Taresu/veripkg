@@ -7,14 +7,14 @@ both welcome — see `AGENTS.md` for agent-specific notes.
 ## Development workflow
 
 ```bash
-go build ./...        # build
-go test ./...         # run the full suite
-go vet ./...          # static checks
-gofmt -w .            # format (CI fails on any unformatted file)
+go build ./...                  # build
+go test ./...                   # run unit + in-process integration tests
+./scripts/test-scenarios.sh     # run all 43 human/agent test scenarios
+go vet ./...                    # static checks
+gofmt -w .                      # format (CI fails on any unformatted file)
 ```
 
-Before opening a PR, make sure all of these pass. CI runs `gofmt` (as a check),
-`go vet`, `go test -race`, `golangci-lint`, and `govulncheck`.
+Before opening a PR, make sure all of these pass. See [docs/TESTING.md](docs/TESTING.md) for the full 43-scenario matrix (`--blackbox-only`, `--group`, `--only`, `--json`, `--bin`). CI runs `gofmt` (as a check), `go vet`, `go test -race`, `scenarios`, `golangci-lint`, and `govulncheck`.
 
 > **`go install` PATH gotcha:** if you install the CLI (`go install ./cmd/veripkg`
 > or `...@latest`) and hit `veripkg: command not found`, Go's bin directory isn't
