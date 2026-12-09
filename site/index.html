@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>veripkg — Honest cryptographic verification for out-of-band downloads</title>
+  <meta name="description" content="Single static Go binary that verifies manual downloads (install scripts, bootstrap .deb/.rpm, tarballs) against independent trust anchors and prints honest trust tiers.">
+  <meta property="og:title" content="veripkg — Honest verification for out-of-band downloads">
+  <meta property="og:description" content="Verify curl | bash installers, bootstrap packages, and release tarballs with pure-Go OpenPGP and zero silent tier downgrades.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <img src="./favicon.svg" alt="">
+        <span>veripkg</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#trust-contract">Trust model</a>
+        <a href="#install">Install</a>
+        <a href="#commands">Commands</a>
+        <a href="#ai-agents">AI agents</a>
+        <a href="#references">References</a>
+        <a href="https://github.com/Taresu/veripkg" rel="noopener noreferrer">GitHub</a>
+        <button id="theme-toggle" class="theme-btn" type="button" aria-pressed="false">Dark theme</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <h1 class="hero-title">Verify out-of-band downloads before running them.</h1>
+          <p class="hero-lead">
+            Your package manager already verifies repo installs. <code>veripkg</code> protects the unprotected step —
+            <code>curl | bash</code> scripts, bootstrap <code>.deb</code>/<code>.rpm</code> files, and release tarballs —
+            and refuses to pretend a same-page hash proves authenticity.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#install">Install v0.2.0</a>
+            <a class="btn btn-secondary" href="https://github.com/Taresu/veripkg" rel="noopener noreferrer">View source on GitHub</a>
+          </div>
+          <ul class="hero-facts">
+            <li>Pure Go (CGO_ENABLED=0)</li>
+            <li>No system gpg</li>
+            <li>SLSA-attested releases</li>
+            <li>MIT License</li>
+          </ul>
+        </div>
+
+        <div class="sim-panel" aria-label="Interactive trust-tier simulator">
+          <div class="sim-topbar">
+            <div class="sim-dots">
+              <span class="sim-dot sim-dot-r" aria-hidden="true"></span>
+              <span class="sim-dot sim-dot-y" aria-hidden="true"></span>
+              <span class="sim-dot sim-dot-g" aria-hidden="true"></span>
+              <span class="sim-title">veripkg — interactive simulator</span>
+            </div>
+            <div class="sim-controls" role="group" aria-label="Output format">
+              <button class="sim-format-btn" type="button" data-format="terminal" aria-pressed="true">Terminal</button>
+              <button class="sim-format-btn" type="button" data-format="json" aria-pressed="false">--json</button>
+            </div>
+          </div>
+
+          <div class="sim-scenarios" role="tablist" aria-label="Verification scenarios">
+            <button class="scenario-btn" type="button" role="tab" data-scenario="signed" aria-selected="true">Signed release</button>
+            <button class="scenario-btn" type="button" role="tab" data-scenario="sameorigin" aria-selected="false">Same-page hash</button>
+            <button class="scenario-btn" type="button" role="tab" data-scenario="pinned" aria-selected="false">Pinned hash</button>
+            <button class="scenario-btn" type="button" role="tab" data-scenario="revoked" aria-selected="false">Revoked key</button>
+          </div>
+
+          <div class="sim-body">
+            <p class="sim-cmd"><span class="sim-prompt">$</span> <span id="sim-cmd-text"></span></p>
+            <div class="sim-meta-row">
+              <span class="t-dim">stdout</span>
+              <span id="sim-exit-badge" class="exit-pill exit-0">exit 0</span>
+            </div>
+            <pre id="sim-output" class="sim-output"></pre>
+            <p id="sim-note" class="sim-note"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="trust-contract" class="section">
+      <div class="container">
+        <h2 class="section-heading">The trust contract</h2>
+        <p class="section-intro">
+          Every run reports the exact tier proven. A hash printed next to a download only catches random corruption;
+          whoever swaps the binary can swap the hash. <code>veripkg</code> keeps decision logic pure and I/O-free in
+          <code>internal/verify</code> and enforces zero silent downgrades.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>What it proves</th>
+                <th>Protects against</th>
+                <th>Exit code</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="tier-tag tag-signed">VERIFIED (signed)</span></td>
+                <td>SHA-256 matched a <code>SHA256SUMS</code> file whose OpenPGP detached signature verified against an explicitly trusted key.</td>
+                <td>Corruption and tampering (authenticity + integrity).</td>
+                <td><code>0</code></td>
+              </tr>
+              <tr>
+                <td><span class="tier-tag tag-pinned">VERIFIED (pinned hash)</span></td>
+                <td>File matched a 64-hex SHA-256 digest recorded earlier via <code>--hash</code> or <code>veripkg.json</code>.</td>
+                <td>Corruption; tampering only if the pinned digest came from an independent source.</td>
+                <td><code>0</code></td>
+              </tr>
+              <tr>
+                <td><span class="tier-tag tag-refused">UNVERIFIED</span></td>
+                <td>Missing independent anchor, failed/revoked/expired signature, or <code>--min-tier</code> policy violation.</td>
+                <td>Refusal — never prints a passing badge and never falls back to a pinned hash on signature failure.</td>
+                <td><code>2</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="split-grid">
+          <div class="panel-box">
+            <h3>Why not verify the .deb/.rpm signature directly?</h3>
+            <ol>
+              <li><strong>Repo signature</strong> (<code>InRelease</code> / <code>Release.gpg</code>): verified automatically by <code>apt</code>/<code>dnf</code>. <code>veripkg</code> does not duplicate this.</li>
+              <li><strong>Inline package signature</strong> (<code>dpkg-sig</code>): legacy mechanism often keyed differently from the repository. <code>veripkg</code> ignores this.</li>
+              <li><strong>Detached checksums signature</strong> (<code>SHA256SUMS</code> + <code>.asc</code>/<code>.sig</code>): the anchor <code>veripkg</code> verifies for <code>VERIFIED (signed)</code>.</li>
+            </ol>
+          </div>
+          <div class="panel-box">
+            <h3>Hardening guarantees in v0.2.x</h3>
+            <ul>
+              <li><strong>No silent downgrade:</strong> failed <code>--sums</code>/<code>--sig</code> exits <code>2</code> even when <code>--hash</code> or a manifest hash exists.</li>
+              <li><strong>Full fingerprints only:</strong> <code>--key</code>, <code>untrust-key</code>, and <code>--expect-fingerprint</code> require 40/64 hex chars (short key IDs rejected).</li>
+              <li><strong>HTTPS by default:</strong> plain <code>http://</code> is refused unless <code>--allow-http</code> is passed; <code>https</code> to <code>http</code> redirects are always blocked.</li>
+              <li><strong>Explicit key trust:</strong> remote <code>trust-key</code> URLs require <code>--expect-fingerprint</code>; revocations and expiries are preserved and surfaced.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <div class="container">
+        <h2 class="section-heading">Install and verify veripkg itself</h2>
+        <p class="section-intro">
+          Every release ships static <code>CGO_ENABLED=0</code> binaries for Linux (<code>amd64</code>, <code>arm64</code>,
+          <code>arm</code> v7 — glibc and musl) and macOS (<code>amd64</code>, <code>arm64</code>) backed by
+          GitHub Artifact Attestations (SLSA build provenance).
+        </p>
+
+        <div class="tabs" role="tablist" aria-label="Installation methods">
+          <button class="tab-btn" type="button" role="tab" data-install-tab="release" aria-selected="true">Release binary + SLSA</button>
+          <button class="tab-btn" type="button" role="tab" data-install-tab="go" aria-selected="false">go install</button>
+          <button class="tab-btn" type="button" role="tab" data-install-tab="source" aria-selected="false">Build from source</button>
+        </div>
+
+        <div class="code-card" data-install-panel="release">
+          <button class="copy-btn" type="button" data-copy-target="code-install-release">Copy</button>
+          <pre><code id="code-install-release">curl -fsSLO https://github.com/Taresu/veripkg/releases/download/v0.2.0/veripkg_v0.2.0_linux_amd64
+gh attestation verify veripkg_v0.2.0_linux_amd64 --repo Taresu/veripkg
+chmod +x veripkg_v0.2.0_linux_amd64 &amp;&amp; sudo mv veripkg_v0.2.0_linux_amd64 /usr/local/bin/veripkg</code></pre>
+        </div>
+
+        <div class="code-card" data-install-panel="go" hidden>
+          <button class="copy-btn" type="button" data-copy-target="code-install-go">Copy</button>
+          <pre><code id="code-install-go">go install github.com/Taresu/veripkg/cmd/veripkg@latest
+# If command not found, add Go's bin dir:
+export PATH="$PATH:$(go env GOPATH)/bin"
+veripkg version</code></pre>
+        </div>
+
+        <div class="code-card" data-install-panel="source" hidden>
+          <button class="copy-btn" type="button" data-copy-target="code-install-source">Copy</button>
+          <pre><code id="code-install-source">git clone https://github.com/Taresu/veripkg.git
+cd veripkg
+go test -race ./... &amp;&amp; go build -o veripkg ./cmd/veripkg
+sudo mv veripkg /usr/local/bin/veripkg</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="commands" class="section">
+      <div class="container">
+        <h2 class="section-heading">Commands and workflows</h2>
+        <p class="section-intro">
+          Operational errors return exit code <code>1</code>. TTY output uses color automatically (respecting
+          <code>NO_COLOR</code> and <code>CLICOLOR_FORCE</code>); pipes and <code>--json</code> stay raw.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>Purpose</th>
+                <th>Key flags</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>veripkg verify &lt;file&gt;</code></td>
+                <td>Verify a local file, or re-check all entries in <code>veripkg.json</code> when called without arguments.</td>
+                <td><code>--sums</code>, <code>--sig</code>, <code>--key</code>, <code>--hash</code>, <code>--min-tier</code>, <code>--json</code></td>
+              </tr>
+              <tr>
+                <td><code>veripkg pin &lt;name&gt; &lt;file&gt;</code></td>
+                <td>Verify first (refuses if unverified), then save a portable entry in <code>veripkg.json</code>.</td>
+                <td><code>--name</code>, <code>--min-tier</code>, <code>--manifest</code>, <code>--sums</code>, <code>--sig</code></td>
+              </tr>
+              <tr>
+                <td><code>veripkg trust-key &lt;ref&gt;</code></td>
+                <td>Import an OpenPGP public key into <code>~/.config/veripkg/keys</code> (or record a revocation update).</td>
+                <td><code>--expect-fingerprint</code>, <code>--allow-multi</code>, <code>--config</code></td>
+              </tr>
+              <tr>
+                <td><code>veripkg untrust-key &lt;fpr&gt;</code></td>
+                <td>Remove a trusted key by full 40/64-char hex fingerprint.</td>
+                <td><code>--config</code></td>
+              </tr>
+              <tr>
+                <td><code>veripkg keys</code></td>
+                <td>List trusted fingerprints, UIDs, expiration dates, and <code>[REVOKED]</code>/<code>[EXPIRED]</code> flags.</td>
+                <td><code>--config</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="drawer-list">
+          <details class="drawer">
+            <summary>Signed verification example: HashiCorp Terraform (signing subkey)</summary>
+            <div class="code-card">
+              <pre><code>V=1.9.8 ; B=https://releases.hashicorp.com/terraform/$V
+
+curl -fsSLO https://www.hashicorp.com/.well-known/pgp-key.txt
+veripkg trust-key --expect-fingerprint C874011F0AB405110D02105534365D9472D7468F pgp-key.txt
+
+curl -fsSLO "$B/terraform_${V}_linux_amd64.zip"
+curl -fsSLO "$B/terraform_${V}_SHA256SUMS"
+curl -fsSLO "$B/terraform_${V}_SHA256SUMS.sig"
+
+veripkg verify "terraform_${V}_linux_amd64.zip" \
+  --min-tier signed \
+  --sums "terraform_${V}_SHA256SUMS" \
+  --sig  "terraform_${V}_SHA256SUMS.sig" \
+  --key  C874011F0AB405110D02105534365D9472D7468F</code></pre>
+            </div>
+          </details>
+
+          <details class="drawer">
+            <summary>Repeatable CI manifest: pin once, re-check with veripkg verify</summary>
+            <div class="code-card">
+              <pre><code>veripkg pin my-app app-1.2.3.tar.gz \
+  --sums https://example.com/SHA256SUMS \
+  --sig  https://example.com/SHA256SUMS.asc \
+  --key  0123456789ABCDEF0123456789ABCDEF01234567
+
+# Later in CI: enforces at least the tier stored when pinned
+veripkg verify --json</code></pre>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="ai-agents" class="section">
+      <div class="container">
+        <h2 class="section-heading">Why veripkg matters with AI coding agents</h2>
+        <p class="section-intro">
+          Agent harnesses (Claude Code, Codex, Cursor, Antigravity) isolate local execution with OS sandboxes and
+          prompt approvals, but they do not verify cryptographic provenance before installing out-of-band binaries.
+        </p>
+
+        <div class="evidence-strip">
+          <div class="evidence-item">
+            <span class="evidence-value">0.5%</span>
+            <span class="evidence-caption">Trials (9 / 1,920) where coding assistants inspected provenance labels (<a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">Shan 2026</a>)</span>
+          </div>
+          <div class="evidence-item">
+            <span class="evidence-value">0%</span>
+            <span class="evidence-caption">Trials (0 / 1,920) where assistants ran a signature verification command (<a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">arXiv:2609.07754</a>)</span>
+          </div>
+          <div class="evidence-item">
+            <span class="evidence-value">5.2–21.7%</span>
+            <span class="evidence-caption">Hallucinated package rate enabling slopsquatting across 16 LLMs (<a href="https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen" rel="noopener noreferrer">USENIX Security '25</a>)</span>
+          </div>
+        </div>
+
+        <p class="section-intro">
+          Use <code>veripkg</code> as a deterministic policy gate in your project's <code>AGENTS.md</code>: humans own
+          <code>trust-key</code> and full fingerprints out-of-band; agents verify downloads and proceed only on exit code <code>0</code>.
+        </p>
+
+        <div class="code-card">
+          <button class="copy-btn" type="button" data-copy-target="code-agents-snippet">Copy</button>
+          <pre><code id="code-agents-snippet">## Out-of-band download verification
+- Never run `curl ... | bash` directly.
+- Download artifacts into a private 0700 directory and verify first:
+  `veripkg verify --json --min-tier signed --key &lt;HUMAN_40_HEX_FPR&gt; --sums &lt;URL&gt; --sig &lt;URL&gt; &lt;FILE&gt;`
+  (or `gh attestation verify &lt;FILE&gt; --repo &lt;OWNER/REPO&gt;` for GitHub-attested releases).
+- Execute only when exit code is 0. Never run `veripkg trust-key` without a human-supplied `--expect-fingerprint`.</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="references" class="section">
+      <div class="container">
+        <h2 class="section-heading">Technical references and documentation</h2>
+        <p class="section-intro">
+          Standards, peer-reviewed research, and repository documentation behind <code>veripkg</code>.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Sources</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Repository docs</td>
+                <td>
+                  <a href="https://github.com/Taresu/veripkg/blob/main/docs/SECURITY.md" rel="noopener noreferrer">Security Model</a> ·
+                  <a href="https://github.com/Taresu/veripkg/blob/main/docs/AI_AGENTS.md" rel="noopener noreferrer">AI Agents Guide</a> ·
+                  <a href="https://github.com/Taresu/veripkg/blob/main/docs/REFERENCES.md" rel="noopener noreferrer">Annotated Bibliography</a> ·
+                  <a href="https://github.com/Taresu/veripkg/blob/main/SECURITY.md" rel="noopener noreferrer">Vulnerability Policy</a>
+                </td>
+              </tr>
+              <tr>
+                <td>Cryptographic specs</td>
+                <td>
+                  <a href="https://www.rfc-editor.org/rfc/rfc9580.html" rel="noopener noreferrer">RFC 9580 (OpenPGP)</a> ·
+                  <a href="https://doi.org/10.6028/NIST.FIPS.180-4" rel="noopener noreferrer">FIPS 180-4 (SHA-256)</a> ·
+                  <a href="https://slsa.dev/" rel="noopener noreferrer">SLSA</a> ·
+                  <a href="https://www.sigstore.dev/" rel="noopener noreferrer">Sigstore</a>
+                </td>
+              </tr>
+              <tr>
+                <td>Research &amp; frameworks</td>
+                <td>
+                  <a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">Shan (2026)</a> ·
+                  <a href="https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen" rel="noopener noreferrer">Spracklen et al. (USENIX '25)</a> ·
+                  <a href="https://doi.org/10.1109/SP46215.2023.10179304" rel="noopener noreferrer">Ladisa et al. (IEEE S&amp;P '23)</a> ·
+                  <a href="https://doi.org/10.1007/978-3-030-52683-2_2" rel="noopener noreferrer">Ohm et al. (DIMVA '20)</a> ·
+                  <a href="https://doi.org/10.1145/358198.358210" rel="noopener noreferrer">Thompson (1984)</a>
+                </td>
+              </tr>
+              <tr>
+                <td>Standards &amp; advisories</td>
+                <td>
+                  <a href="https://doi.org/10.6028/NIST.SP.800-161r1" rel="noopener noreferrer">NIST SP 800-161r1</a> ·
+                  <a href="https://doi.org/10.6028/NIST.SP.800-218" rel="noopener noreferrer">NIST SP 800-218 (SSDF)</a> ·
+                  <a href="https://attack.mitre.org/techniques/T1195/" rel="noopener noreferrer">MITRE ATT&amp;CK T1195</a> ·
+                  <a href="https://www.enisa.europa.eu/publications/threat-landscape-for-supply-chain-attacks" rel="noopener noreferrer">ENISA</a> ·
+                  <a href="https://ico.org.uk/media/about-the-ico/documents/4029486/learning-from-the-mistakes-of-others-retrospective-review.pdf" rel="noopener noreferrer">UK ICO (2024)</a> ·
+                  <a href="https://www.ncsc.govt.nz/protect-your-organisation/supply-chain-cyber-security-in-safe-hands/" rel="noopener noreferrer">NCSC NZ</a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>veripkg — MIT License</span>
+      <span>
+        <a href="https://github.com/Taresu/veripkg/releases" rel="noopener noreferrer">Releases</a> ·
+        <a href="https://github.com/Taresu/veripkg/security/advisories/new" rel="noopener noreferrer">Report vulnerability</a> ·
+        <a href="https://thales-salata.dev/" rel="noopener noreferrer">thales-salata.dev</a>
+      </span>
+    </div>
+  </footer>
+</body>
+</html>
