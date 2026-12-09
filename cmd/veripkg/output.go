@@ -10,13 +10,18 @@ import (
 
 // resultJSON is the stable machine-readable shape of a verification result.
 type resultJSON struct {
-	Tier           string `json:"tier"`
-	OK             bool   `json:"ok"`
-	File           string `json:"file"`
-	ActualHash     string `json:"actual_hash,omitempty"`
-	ExpectedHash   string `json:"expected_hash,omitempty"`
-	KeyFingerprint string `json:"key_fingerprint,omitempty"`
-	Reason         string `json:"reason"`
+	Tier               string `json:"tier"`
+	OK                 bool   `json:"ok"`
+	File               string `json:"file"`
+	ActualHash         string `json:"actual_hash,omitempty"`
+	ExpectedHash       string `json:"expected_hash,omitempty"`
+	KeyFingerprint     string `json:"key_fingerprint,omitempty"`
+	SignatureAlgorithm string `json:"signature_algorithm,omitempty"`
+	PrimaryAlgorithm   string `json:"primary_algorithm,omitempty"`
+	HashAlgorithm      string `json:"hash_algorithm,omitempty"`
+	PostQuantum        bool   `json:"post_quantum,omitempty"`
+	CryptoAdvisory     string `json:"crypto_advisory,omitempty"`
+	Reason             string `json:"reason"`
 }
 
 // report prints a result and returns the process exit code implied by its tier.
@@ -25,13 +30,18 @@ func report(w io.Writer, r verify.Result, asJSON bool) int {
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(resultJSON{
-			Tier:           r.Tier.String(),
-			OK:             r.Tier.OK(),
-			File:           r.File,
-			ActualHash:     r.ActualHash,
-			ExpectedHash:   r.ExpectedHash,
-			KeyFingerprint: r.KeyFingerprint,
-			Reason:         r.Reason,
+			Tier:               r.Tier.String(),
+			OK:                 r.Tier.OK(),
+			File:               r.File,
+			ActualHash:         r.ActualHash,
+			ExpectedHash:       r.ExpectedHash,
+			KeyFingerprint:     r.KeyFingerprint,
+			SignatureAlgorithm: r.SignatureAlgorithm,
+			PrimaryAlgorithm:   r.PrimaryAlgorithm,
+			HashAlgorithm:      r.HashAlgorithm,
+			PostQuantum:        r.PostQuantum,
+			CryptoAdvisory:     r.CryptoAdvisory,
+			Reason:             r.Reason,
 		})
 	} else {
 		p := newPalette(w)
@@ -64,6 +74,13 @@ func report(w io.Writer, r verify.Result, asJSON bool) int {
 			}
 			rows = append(rows, row{"key", val})
 		}
+		if r.SignatureAlgorithm != "" {
+			algVal := formatSignatureAlgorithm(p, r)
+			rows = append(rows, row{"alg", algVal})
+		}
+		if r.CryptoAdvisory != "" {
+			rows = append(rows, row{"note", p.yellow(r.CryptoAdvisory)})
+		}
 		for i, rw := range rows {
 			branch := "├─"
 			if i == len(rows)-1 {
@@ -76,4 +93,18 @@ func report(w io.Writer, r verify.Result, asJSON bool) int {
 		return exitVerified
 	}
 	return exitRefused
+}
+
+func formatSignatureAlgorithm(p palette, r verify.Result) string {
+	val := r.SignatureAlgorithm
+	if r.HashAlgorithm != "" {
+		val += " / " + r.HashAlgorithm
+	}
+	if r.PostQuantum {
+		val += " " + p.boldGreen("[post-quantum]")
+	}
+	if r.PrimaryAlgorithm != "" && r.PrimaryAlgorithm != r.SignatureAlgorithm {
+		val += " " + p.dim("(primary: "+r.PrimaryAlgorithm+")")
+	}
+	return val
 }

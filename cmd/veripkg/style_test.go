@@ -39,12 +39,14 @@ func TestPaletteBufferAndEnvOverrides(t *testing.T) {
 
 func TestReportTreeFormattingAndJSONPurity(t *testing.T) {
 	res := verify.Result{
-		Tier:           verify.TierSigned,
-		File:           "app-1.0.0.tar.gz",
-		ActualHash:     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-		ExpectedHash:   "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-		KeyFingerprint: "C874011F0AB405110D02105534365D9472D7468F",
-		Reason:         "matched signed sums (key C874011F0AB405110D02105534365D9472D7468F)",
+		Tier:               verify.TierSigned,
+		File:               "app-1.0.0.tar.gz",
+		ActualHash:         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+		ExpectedHash:       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+		KeyFingerprint:     "C874011F0AB405110D02105534365D9472D7468F",
+		SignatureAlgorithm: "rsa-4096",
+		HashAlgorithm:      "sha256",
+		Reason:             "matched signed sums (key C874011F0AB405110D02105534365D9472D7468F)",
 	}
 
 	t.Setenv("TERM", "xterm-256color")
@@ -74,7 +76,7 @@ func TestReportTreeFormattingAndJSONPurity(t *testing.T) {
 		t.Fatalf("human report exit = %d", code)
 	}
 	got := humanOut.String()
-	for _, want := range []string{"✓ VERIFIED (signed)", "app-1.0.0.tar.gz", "├─ reason", "├─ sha256", "└─ key"} {
+	for _, want := range []string{"✓ VERIFIED (signed)", "app-1.0.0.tar.gz", "├─ reason", "├─ sha256", "├─ key", "└─ alg     rsa-4096 / sha256"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("human output missing %q:\n%s", want, got)
 		}

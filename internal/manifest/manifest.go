@@ -24,7 +24,8 @@ type Entry struct {
 	SumsURL        string `json:"sums_url,omitempty"`
 	SigURL         string `json:"sig_url,omitempty"`
 	KeyFingerprint string `json:"key_fingerprint,omitempty"`
-	Tier           string `json:"tier"` // tier achieved when pinned, for reference
+	Tier           string `json:"tier"`                    // tier achieved when pinned, for reference
+	CryptoPolicy   string `json:"crypto_policy,omitempty"` // minimum signature crypto policy enforced on re-check
 }
 
 // Manifest is an ordered-by-name set of pinned entries.

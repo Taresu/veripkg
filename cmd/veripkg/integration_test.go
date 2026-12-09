@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"crypto"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	openpgp "github.com/ProtonMail/go-crypto/openpgp/v2"
 	"github.com/Taresu/veripkg/internal/hasher"
 	"github.com/Taresu/veripkg/internal/manifest"
@@ -27,10 +29,13 @@ type fixture struct {
 	fingerprint string
 }
 
-func newFixture(t *testing.T) fixture {
+func newFixtureWithConfig(t *testing.T, cfg *packet.Config) fixture {
 	t.Helper()
 	dir := t.TempDir()
-	cfg := t.TempDir()
+	keyCfg := cfg
+	if keyCfg == nil {
+		keyCfg = &packet.Config{Algorithm: packet.PubKeyAlgoECDSA, Curve: packet.CurveNistP256, DefaultHash: crypto.SHA256}
+	}
 
 	artifact := filepath.Join(dir, "app.deb")
 	if err := os.WriteFile(artifact, []byte("pretend package bytes"), 0o644); err != nil {
@@ -47,13 +52,13 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 
-	e, err := openpgp.NewEntity("Upstream", "", "up@example.com", nil)
+	e, err := openpgp.NewEntity("Upstream", "", "up@example.com", keyCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sig := filepath.Join(dir, "SHA256SUMS.asc")
 	var sigBuf bytes.Buffer
-	if err := openpgp.ArmoredDetachSign(&sigBuf, []*openpgp.Entity{e}, strings.NewReader(sumsContent), nil); err != nil {
+	if err := openpgp.ArmoredDetachSign(&sigBuf, []*openpgp.Entity{e}, strings.NewReader(sumsContent), &openpgp.SignParams{Config: keyCfg}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(sig, sigBuf.Bytes(), 0o644); err != nil {
@@ -69,7 +74,11 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 
-	return fixture{dir, cfg, artifact, sums, sig, keyfile, h, pgp.Fingerprint(e.PrimaryKey.Fingerprint)}
+	return fixture{dir, t.TempDir(), artifact, sums, sig, keyfile, h, pgp.Fingerprint(e.PrimaryKey.Fingerprint)}
+}
+
+func newFixture(t *testing.T) fixture {
+	return newFixtureWithConfig(t, nil)
 }
 
 // runCLI executes the CLI in-process and returns exit code + stdout.
@@ -262,5 +271,73 @@ func TestManifestRejectsPathTraversal(t *testing.T) {
 	code, _, errs := runCLI("verify", "--manifest", mani, "--config", f.config)
 	if code != exitError || !strings.Contains(errs, "unsafe") {
 		t.Fatalf("expected unsafe path error, got code=%d err=%s", code, errs)
+	}
+}
+
+func TestCryptoPolicyAndAlgorithmReporting(t *testing.T) {
+	// P-256 passes standard with advisory + alg output, but is refused by strict
+	// (without falling back to --hash).
+	p256 := newFixtureWithConfig(t, &packet.Config{
+		Algorithm:   packet.PubKeyAlgoECDSA,
+		Curve:       packet.CurveNistP256,
+		DefaultHash: crypto.SHA256,
+	})
+	if code, _, errs := runCLI("trust-key", "--config", p256.config, p256.keyfile); code != exitVerified {
+		t.Fatalf("trust-key failed: code=%d err=%s", code, errs)
+	}
+
+	code, out, _ := runCLI("verify", "--config", p256.config, "--sums", p256.sums, "--sig", p256.sig, p256.artifact)
+	if code != exitVerified || !strings.Contains(out, "ecdsa-p256 / sha256") || !strings.Contains(out, "note") {
+		t.Fatalf("standard p256 verify expected alg+note, got code=%d out=%s", code, out)
+	}
+
+	code, out, _ = runCLI("verify", "--json", "--crypto-policy", "strict", "--hash", p256.hash, "--config", p256.config, "--sums", p256.sums, "--sig", p256.sig, p256.artifact)
+	if code != exitRefused || !strings.Contains(out, `"ok": false`) || !strings.Contains(out, `"signature_algorithm": "ecdsa-p256"`) {
+		t.Fatalf("strict must refuse p256 without --hash fallback and report algorithm, got code=%d out=%s", code, out)
+	}
+
+	// P-384 passes strict cleanly without advisory, and pin --crypto-policy strict persists in veripkg.json.
+	p384 := newFixtureWithConfig(t, &packet.Config{
+		Algorithm:   packet.PubKeyAlgoECDSA,
+		Curve:       packet.CurveNistP384,
+		DefaultHash: crypto.SHA384,
+	})
+	if code, _, errs := runCLI("trust-key", "--config", p384.config, p384.keyfile); code != exitVerified {
+		t.Fatalf("trust-key p384 failed: code=%d err=%s", code, errs)
+	}
+	mani := filepath.Join(p384.dir, "veripkg.json")
+	code, out, errs := runCLI("pin", "--crypto-policy", "strict", "--manifest", mani, "--config", p384.config, "--sums", p384.sums, "--sig", p384.sig, "app", p384.artifact)
+	if code != exitVerified || strings.Contains(out, "note") {
+		t.Fatalf("pin strict p384 failed: code=%d out=%s err=%s", code, out, errs)
+	}
+	m, err := manifest.Load(mani)
+	if err != nil || len(m.Entries) != 1 || m.Entries[0].CryptoPolicy != "strict" {
+		t.Fatalf("expected persisted crypto_policy=strict, got m=%+v err=%v", m, err)
+	}
+	code, out, _ = runCLI("verify", "--manifest", mani, "--config", p384.config)
+	if code != exitVerified || !strings.Contains(out, "ecdsa-p384 / sha384") {
+		t.Fatalf("manifest recheck p384 failed: code=%d out=%s", code, out)
+	}
+
+	// Post-quantum RFC 9580 v6 ML-DSA-65+Ed25519 passes --crypto-policy pq; classical fails pq.
+	pq := newFixtureWithConfig(t, &packet.Config{
+		Algorithm:   packet.PubKeyAlgoMldsa65Ed25519,
+		V6Keys:      true,
+		DefaultHash: crypto.SHA256,
+	})
+	if code, _, errs := runCLI("trust-key", "--expect-fingerprint", pq.fingerprint, "--config", pq.config, pq.keyfile); code != exitVerified {
+		t.Fatalf("trust-key pq failed: code=%d err=%s", code, errs)
+	}
+	code, keysOut, _ := runCLI("keys", "--config", pq.config)
+	if code != exitVerified || !strings.Contains(keysOut, "mldsa65-ed25519") || !strings.Contains(keysOut, "[PQ]") {
+		t.Fatalf("keys output missing PQ algorithm tag: code=%d out=%s", code, keysOut)
+	}
+	code, out, _ = runCLI("verify", "--json", "--crypto-policy", "pq", "--config", pq.config, "--sums", pq.sums, "--sig", pq.sig, pq.artifact)
+	if code != exitVerified || !strings.Contains(out, `"post_quantum": true`) || !strings.Contains(out, `"signature_algorithm": "mldsa65-ed25519"`) {
+		t.Fatalf("pq verify failed: code=%d out=%s", code, out)
+	}
+	code, out, _ = runCLI("verify", "--crypto-policy", "pq", "--config", p384.config, "--sums", p384.sums, "--sig", p384.sig, p384.artifact)
+	if code != exitRefused {
+		t.Fatalf("expected classical p384 to fail --crypto-policy pq, got code=%d out=%s", code, out)
 	}
 }

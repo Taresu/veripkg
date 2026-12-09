@@ -16,15 +16,16 @@ import (
 
 // verifyInput fully describes one verification attempt.
 type verifyInput struct {
-	file      string      // local path or file:// URL of the artifact
-	name      string      // name to look up in sums; defaults to base(file)
-	sumsRef   string      // URL/path to SHA256SUMS
-	sigRef    string      // URL/path to detached signature over the sums
-	keyReq    string      // required signing-key full fingerprint (optional)
-	hash      string      // pinned expected hash (optional)
-	minTier   verify.Tier // minimum acceptable trust tier
-	allowHTTP bool        // allow insecure http:// URLs for sums/sig
-	configDir string
+	file         string              // local path or file:// URL of the artifact
+	name         string              // name to look up in sums; defaults to base(file)
+	sumsRef      string              // URL/path to SHA256SUMS
+	sigRef       string              // URL/path to detached signature over the sums
+	keyReq       string              // required signing-key full fingerprint (optional)
+	hash         string              // pinned expected hash (optional)
+	minTier      verify.Tier         // minimum acceptable trust tier
+	cryptoPolicy verify.CryptoPolicy // minimum acceptable signature crypto policy
+	allowHTTP    bool                // allow insecure http:// URLs for sums/sig
+	configDir    string
 }
 
 // verifyOne runs the trust-tier orchestration. The returned error signals an
@@ -124,16 +125,24 @@ func attemptSigned(ctx context.Context, in verifyInput, path, name, actual strin
 		return base, nil
 	}
 
-	fpr, err := pgp.VerifyDetached(keyring, sumsData, sigData)
+	sigInfo, err := pgp.VerifyDetachedInfo(keyring, sumsData, sigData)
 	if err != nil {
 		base.Tier = verify.TierUnverified
 		base.Reason = classifySignatureError(err)
 		return base, nil
 	}
-	if in.keyReq != "" && fpr != in.keyReq {
+	primaryAlg := ""
+	if sigInfo.PrimaryAlgorithm != sigInfo.Algorithm {
+		primaryAlg = sigInfo.PrimaryAlgorithm
+	}
+	if in.keyReq != "" && sigInfo.Fingerprint != in.keyReq {
 		base.Tier = verify.TierUnverified
-		base.KeyFingerprint = fpr
-		base.Reason = fmt.Sprintf("sums signed by %s, but --key required %s", fpr, in.keyReq)
+		base.KeyFingerprint = sigInfo.Fingerprint
+		base.SignatureAlgorithm = sigInfo.Algorithm
+		base.PrimaryAlgorithm = primaryAlg
+		base.HashAlgorithm = sigInfo.HashAlgorithm
+		base.PostQuantum = sigInfo.PostQuantum
+		base.Reason = fmt.Sprintf("sums signed by %s, but --key required %s", sigInfo.Fingerprint, in.keyReq)
 		return base, nil
 	}
 
@@ -141,7 +150,12 @@ func attemptSigned(ctx context.Context, in verifyInput, path, name, actual strin
 	if err != nil {
 		return verify.Result{}, fmt.Errorf("parsing sums: %w", err)
 	}
-	return verify.SignedSums(path, name, actual, sums, fpr), nil
+	r := verify.SignedSums(path, name, actual, sums, sigInfo.Fingerprint)
+	r.SignatureAlgorithm = sigInfo.Algorithm
+	r.PrimaryAlgorithm = primaryAlg
+	r.HashAlgorithm = sigInfo.HashAlgorithm
+	r.PostQuantum = sigInfo.PostQuantum
+	return verify.EnforceCryptoPolicy(r, in.cryptoPolicy), nil
 }
 
 func classifySignatureError(err error) string {

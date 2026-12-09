@@ -142,6 +142,14 @@ func cmdKeys(args []string, stdout, stderr io.Writer) int {
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s %s", glyph, pOut.bold(info.Fingerprint))
+		if info.Algorithm != "" {
+			b.WriteByte(' ')
+			b.WriteString(pOut.dim("[" + info.Algorithm + "]"))
+		}
+		if info.PostQuantum {
+			b.WriteByte(' ')
+			b.WriteString(pOut.boldGreen("[PQ]"))
+		}
 		if len(flags) > 0 {
 			b.WriteByte(' ')
 			b.WriteString(strings.Join(flags, " "))

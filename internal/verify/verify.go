@@ -71,12 +71,17 @@ func EnforceMinTier(r Result, min Tier) Result {
 
 // Result is the outcome of a verification attempt.
 type Result struct {
-	Tier           Tier
-	File           string // the file that was checked
-	ActualHash     string // computed sha256 of the file (lowercase hex)
-	ExpectedHash   string // the trusted expected hash, when one was available
-	KeyFingerprint string // signing key fingerprint, for TierSigned
-	Reason         string // human-readable explanation, esp. for refusals
+	Tier               Tier
+	File               string // the file that was checked
+	ActualHash         string // computed sha256 of the file (lowercase hex)
+	ExpectedHash       string // the trusted expected hash, when one was available
+	KeyFingerprint     string // signing key fingerprint, for TierSigned
+	SignatureAlgorithm string // signing key algorithm, for TierSigned or policy refusals
+	PrimaryAlgorithm   string // primary key algorithm when different from signing subkey
+	HashAlgorithm      string // signature digest algorithm, for TierSigned or policy refusals
+	PostQuantum        bool   // true when the verified signature chain uses post-quantum algorithms
+	CryptoAdvisory     string // non-blocking advisory note (e.g. 256-bit ECC / RSA 2048 under standard policy)
+	Reason             string // human-readable explanation, esp. for refusals
 }
 
 // PinnedHash decides the pinned-hash tier: the file's actual digest is

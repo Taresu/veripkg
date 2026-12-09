@@ -18,16 +18,17 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("pin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
-		sums      = fs.String("sums", "", "URL/path to SHA256SUMS")
-		sig       = fs.String("sig", "", "URL/path to the detached signature over the sums")
-		key       = fs.String("key", "", "require this signing-key full fingerprint (40/64 hex chars)")
-		hash      = fs.String("hash", "", "expected sha256 hex (pinned-hash tier)")
-		sumsName  = fs.String("name", "", "name to look up in the sums file (default: file's base name)")
-		minTier   = fs.String("min-tier", "pinned", "minimum required trust tier (signed or pinned)")
-		allowHTTP = fs.Bool("allow-http", false, "allow insecure http:// URLs when fetching sums/sig")
-		config    = fs.String("config", keystoreDefault(), "config directory for trusted keys")
-		manifile  = fs.String("manifest", manifest.DefaultName, "manifest path to write")
-		asJSON    = fs.Bool("json", false, "machine-readable JSON output")
+		sums         = fs.String("sums", "", "URL/path to SHA256SUMS")
+		sig          = fs.String("sig", "", "URL/path to the detached signature over the sums")
+		key          = fs.String("key", "", "require this signing-key full fingerprint (40/64 hex chars)")
+		hash         = fs.String("hash", "", "expected sha256 hex (pinned-hash tier)")
+		sumsName     = fs.String("name", "", "name to look up in the sums file (default: file's base name)")
+		minTier      = fs.String("min-tier", "pinned", "minimum required trust tier (signed or pinned)")
+		cryptoPolicy = fs.String("crypto-policy", "standard", "minimum signature crypto policy (standard, strict, or pq)")
+		allowHTTP    = fs.Bool("allow-http", false, "allow insecure http:// URLs when fetching sums/sig")
+		config       = fs.String("config", keystoreDefault(), "config directory for trusted keys")
+		manifile     = fs.String("manifest", manifest.DefaultName, "manifest path to write")
+		asJSON       = fs.Bool("json", false, "machine-readable JSON output")
 	)
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "usage: veripkg pin <name> <file> [--sums URL --sig URL | --hash HEX]\n\n")
@@ -45,10 +46,14 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return errf(stderr, "%v", err)
 	}
+	policy, err := verify.ParseCryptoPolicy(*cryptoPolicy)
+	if err != nil {
+		return errf(stderr, "%v", err)
+	}
 
 	r, err := verifyOne(context.Background(), verifyInput{
 		file: file, name: *sumsName, sumsRef: *sums, sigRef: *sig,
-		keyReq: *key, hash: *hash, minTier: minT,
+		keyReq: *key, hash: *hash, minTier: minT, cryptoPolicy: policy,
 		allowHTTP: *allowHTTP, configDir: *config,
 	})
 	if err != nil {
@@ -70,10 +75,14 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 	if rel, rerr := filepath.Rel(filepath.Dir(*manifile), file); rerr == nil {
 		stored = rel
 	}
+	storedPolicy := ""
+	if policy > verify.PolicyStandard {
+		storedPolicy = policy.String()
+	}
 	m.Upsert(manifest.Entry{
 		Name: name, File: stored, SumsName: *sumsName, Hash: r.ExpectedHash,
 		SumsURL: *sums, SigURL: *sig, KeyFingerprint: r.KeyFingerprint,
-		Tier: r.Tier.String(),
+		Tier: r.Tier.String(), CryptoPolicy: storedPolicy,
 	})
 	if err := manifest.Save(*manifile, m); err != nil {
 		return errf(stderr, "%v", err)

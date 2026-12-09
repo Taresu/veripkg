@@ -116,3 +116,91 @@ func TestEnforceMinTier(t *testing.T) {
 		t.Fatalf("expected TierSigned to pass min TierSigned, got %v", got.Tier)
 	}
 }
+
+func TestParseCryptoPolicy(t *testing.T) {
+	tests := []struct {
+		in      string
+		want    CryptoPolicy
+		wantErr bool
+	}{
+		{"", PolicyStandard, false},
+		{"standard", PolicyStandard, false},
+		{"STANDARD", PolicyStandard, false},
+		{"strict", PolicyStrict, false},
+		{"pq", PolicyPQ, false},
+		{"post-quantum", PolicyPQ, false},
+		{"weak", PolicyStandard, true},
+	}
+	for _, tt := range tests {
+		got, err := ParseCryptoPolicy(tt.in)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("ParseCryptoPolicy(%q) err=%v, wantErr=%v", tt.in, err, tt.wantErr)
+			continue
+		}
+		if !tt.wantErr && got != tt.want {
+			t.Errorf("ParseCryptoPolicy(%q) = %v, want %v", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestEnforceCryptoPolicy(t *testing.T) {
+	baseSigned := func(sigAlg, primaryAlg, hashAlg string, pq bool) Result {
+		r := SignedSums("f", "file.deb", hashA, sumsfile.Sums{"file.deb": hashA}, "ABCD1234")
+		r.SignatureAlgorithm = sigAlg
+		r.PrimaryAlgorithm = primaryAlg
+		r.HashAlgorithm = hashAlg
+		r.PostQuantum = pq
+		return r
+	}
+
+	tests := []struct {
+		name         string
+		in           Result
+		policy       CryptoPolicy
+		wantTier     Tier
+		wantAdvisory bool
+	}{
+		{"standard ecdsa-p256 advisory", baseSigned("ecdsa-p256", "", "sha256", false), PolicyStandard, TierSigned, true},
+		{"standard ed25519 advisory", baseSigned("ed25519", "", "sha256", false), PolicyStandard, TierSigned, true},
+		{"standard rsa-2048 advisory", baseSigned("rsa-2048", "", "sha256", false), PolicyStandard, TierSigned, true},
+		{"standard ecdsa-p384 clean", baseSigned("ecdsa-p384", "", "sha384", false), PolicyStandard, TierSigned, false},
+		{"standard rsa-3072 clean", baseSigned("rsa-3072", "", "sha256", false), PolicyStandard, TierSigned, false},
+		{"standard mldsa clean", baseSigned("mldsa65-ed25519", "", "sha256", true), PolicyStandard, TierSigned, false},
+
+		{"strict rejects p256", baseSigned("ecdsa-p256", "", "sha256", false), PolicyStrict, TierUnverified, false},
+		{"strict rejects ed25519", baseSigned("ed25519", "", "sha256", false), PolicyStrict, TierUnverified, false},
+		{"strict rejects rsa-2048", baseSigned("rsa-2048", "", "sha256", false), PolicyStrict, TierUnverified, false},
+		{"strict rejects weak primary", baseSigned("rsa-4096", "ed25519", "sha256", false), PolicyStrict, TierUnverified, false},
+		{"strict rejects weak subkey", baseSigned("ecdsa-p256", "rsa-4096", "sha256", false), PolicyStrict, TierUnverified, false},
+		{"strict rejects sha1", baseSigned("rsa-4096", "", "sha1", false), PolicyStrict, TierUnverified, false},
+		{"strict rejects sha224", baseSigned("rsa-4096", "", "sha224", false), PolicyStrict, TierUnverified, false},
+		{"strict allows rsa-3072", baseSigned("rsa-3072", "", "sha256", false), PolicyStrict, TierSigned, false},
+		{"strict allows ecdsa-p384", baseSigned("ecdsa-p384", "", "sha384", false), PolicyStrict, TierSigned, false},
+		{"strict allows ed448", baseSigned("ed448", "", "sha512", false), PolicyStrict, TierSigned, false},
+		{"strict allows mldsa", baseSigned("mldsa65-ed25519", "", "sha3-256", true), PolicyStrict, TierSigned, false},
+
+		{"pq rejects rsa-4096", baseSigned("rsa-4096", "", "sha256", false), PolicyPQ, TierUnverified, false},
+		{"pq rejects ecdsa-p384", baseSigned("ecdsa-p384", "", "sha384", false), PolicyPQ, TierUnverified, false},
+		{"pq rejects ed448", baseSigned("ed448", "", "sha512", false), PolicyPQ, TierUnverified, false},
+		{"pq rejects hybrid primary", baseSigned("mldsa65-ed25519", "rsa-4096", "sha256", false), PolicyPQ, TierUnverified, false},
+		{"pq allows mldsa65-ed25519", baseSigned("mldsa65-ed25519", "", "sha256", true), PolicyPQ, TierSigned, false},
+		{"pq allows slhdsa-shake-128f", baseSigned("slhdsa-shake-128f", "", "sha256", true), PolicyPQ, TierSigned, false},
+
+		{"never promotes pinned hash", PinnedHash("f", hashA, hashA), PolicyPQ, TierPinnedHash, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := EnforceCryptoPolicy(tt.in, tt.policy)
+			if got.Tier != tt.wantTier {
+				t.Fatalf("Tier = %v, want %v (reason: %s)", got.Tier, tt.wantTier, got.Reason)
+			}
+			if tt.wantAdvisory && got.CryptoAdvisory == "" {
+				t.Errorf("expected non-empty CryptoAdvisory")
+			}
+			if !tt.wantAdvisory && got.CryptoAdvisory != "" {
+				t.Errorf("expected empty CryptoAdvisory, got %q", got.CryptoAdvisory)
+			}
+		})
+	}
+}
