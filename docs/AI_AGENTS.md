@@ -18,17 +18,22 @@ not verify cryptographic provenance before installing software.**
 
 Empirical security research confirms the gap:
 
-1. **AI agents rarely check provenance signals on their own**
-   - In *Do AI Coding Assistants Check Before They Install?*
+1. **AI agents rarely inspect provenance signals on their own**
+   - In *Do AI Coding Assistants Check Before They Install? A Pre-Registered
+     Demand-Side Audit of Trust Signals in the Research Software Supply Chain*
      ([arXiv:2609.07754](https://arxiv.org/abs/2609.07754), Pengyin Shan, 2026),
-     across **1,920 trials** covering 6 real software projects and 3 models, AI
-     coding assistants opened a safety/provenance label in only **9/1,920 trials
-     (0.5%)** and executed a verification command in **0/1,920 trials (0%)**.
-     More capable/expensive frontier models performed no better than cheaper
-     ones.
-   - Conclusion from the study: publishing cryptographic signatures is not
-     enough — **verification must be enforced deterministically by tooling and
-     execution policies**, not left to model discretion.
+     across **1,920 pre-registered trials** covering 6 projects and 3 models
+     inside two custom harnesses ("gated" and "autonomous") performing
+     `pip`-style installs of modified local source checkouts in offline Docker
+     containers (`--network none`), assistants opened a provenance/safety signal
+     in only **9/1,920 trials (0.5%)**, and as the abstract states, **"no trial
+     in any model ran a verification command"** (where the measured check
+     outcome was opening a provenance signal). In a smaller descriptive frontier
+     supplement (outside the pre-registered arms), more expensive frontier
+     models did not outperform cheaper ones.
+   - Conclusion from the paper: publishing provenance metadata is not enough —
+     **verification "has to be built into the program that runs the assistant"**,
+     not left to model discretion.
 
 2. **Package hallucinations and slopsquatting**
    - In *We Have a Package for You!* ([USENIX Security '25](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen), Spracklen et al.),

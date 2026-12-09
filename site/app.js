@@ -13,8 +13,10 @@
         { cls: "", text: "matched signed sums (key C874011F0AB405110D02105534365D9472D7468F)\n" },
         { cls: "t-dim", text: "  \u251c\u2500 sha256  " },
         { cls: "t-dim", text: "9c2a4f8b6d0e1c4b7f5a90e2d1b6e4c8309a7f1e8b3c6d5a2e4f1b0c8a9d7e31\n" },
-        { cls: "t-dim", text: "  \u2514\u2500 key     " },
-        { cls: "t-cyan", text: "C874011F0AB405110D02105534365D9472D7468F" }
+        { cls: "t-dim", text: "  \u251c\u2500 key     " },
+        { cls: "t-cyan", text: "C874011F0AB405110D02105534365D9472D7468F\n" },
+        { cls: "t-dim", text: "  \u2514\u2500 alg     " },
+        { cls: "", text: "rsa-4096 / sha256" }
       ],
       json: {
         tier: "VERIFIED (signed)",
@@ -23,6 +25,8 @@
         actual_hash: "9c2a4f8b6d0e1c4b7f5a90e2d1b6e4c8309a7f1e8b3c6d5a2e4f1b0c8a9d7e31",
         expected_hash: "9c2a4f8b6d0e1c4b7f5a90e2d1b6e4c8309a7f1e8b3c6d5a2e4f1b0c8a9d7e31",
         key_fingerprint: "C874011F0AB405110D02105534365D9472D7468F",
+        signature_algorithm: "rsa-4096",
+        hash_algorithm: "sha256",
         reason: "matched signed sums (key C874011F0AB405110D02105534365D9472D7468F)"
       }
     },

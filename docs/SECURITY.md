@@ -49,7 +49,7 @@ network timeout, invalid fingerprint format) return exit code `1`.
         ├──▶ fetcher   (local, file://, https://; size cap + timeout + no downgrade)
         ├──▶ hasher    (streaming SHA-256 over local artifact)
         ├──▶ sumsfile  (strict SHA256SUMS parser; rejects duplicates/malformed lines)
-        ├──▶ pgp       (pure-Go OpenPGP via ProtonMail/go-crypto; no system gpg)
+        ├──▶ pgp       (pure-Go OpenPGP via ProtonMail/go-crypto openpgp/v2; no system gpg)
         ├──▶ keystore  (~/.config/veripkg/keys; 0700 dir, 0600 atomic writes)
         └──▶ manifest  (veripkg.json via stdlib encoding/json; atomic saves)
                 │
@@ -122,8 +122,33 @@ ideally sourcing the hash independently of the download page. Once installed,
 - **Manifest integrity (`veripkg.json`)**:
   - `veripkg verify` (manifest mode) rejects absolute paths and `../` path
     traversal in `file` entries.
+  - `veripkg pin --crypto-policy <policy>` records `crypto_policy` in
+    `veripkg.json`, and `veripkg verify` enforces the stricter of the CLI
+    policy and the manifest entry policy.
   - Treat `veripkg.json` as security configuration: review diffs in PRs and
     never blindly re-check an untrusted `veripkg.json` from an unvetted fork.
+
+### Cryptographic Algorithm Visibility, Policies & Post-Quantum OpenPGP
+
+`internal/pgp` verifies detached signatures via `ProtonMail/go-crypto` `openpgp/v2`,
+enforcing baseline rejections (RSA < 2048 bits, DSA, ElGamal, `secp256k1`, and
+MD5/SHA-1/RIPEMD-160 digests) as well as current-time (`now`) primary key and
+subkey revocation/expiration checks.
+
+Every signed verification result surfaces the exact signing key algorithm,
+primary key algorithm (if different, such as a signing subkey), and digest hash
+(`alg` row in terminal output; `signature_algorithm`, `primary_algorithm`,
+`hash_algorithm`, and `post_quantum` in `--json`), plus `--crypto-policy`:
+
+| Policy | Accepted Signing & Primary Keys | Approved Hashes | Behavior on Weaker Classical Keys |
+|---|---|---|---|
+| `standard` *(default)* | RSA ≥ 2048, ECDSA P-256+, Ed25519, Ed448, RFC 9580 v6 PQC | SHA-256+, SHA-3 | Passes with a non-blocking `note` advisory for RSA < 3072 or 256-bit ECC |
+| `strict` | RSA ≥ 3072, ECDSA P-384/P-521 (or Brainpool P-384+), Ed448, RFC 9580 v6 PQC | SHA-256+, SHA-3 | Fails closed (`UNVERIFIED`, exit `2`, no `--hash` fallback) |
+| `pq` | RFC 9580 v6 Post-Quantum only (`ML-DSA-65+Ed25519`, `ML-DSA-87+Ed448`, `SLH-DSA`) | SHA-256+, SHA-3 | Fails closed (`UNVERIFIED`, exit `2`, no `--hash` fallback) |
+
+Both `verify` and `pin` evaluate policies inside the pure-Go decision core
+(`internal/verify.EnforceCryptoPolicy`). When a policy refuses a signed archive,
+`veripkg` exits `2` immediately without falling back to `--hash`.
 
 ---
 

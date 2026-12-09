@@ -144,9 +144,9 @@
             <h3>Hardening guarantees</h3>
             <ul>
               <li><strong>No silent downgrade:</strong> failed <code>--sums</code>/<code>--sig</code> exits <code>2</code> even when <code>--hash</code> or a manifest hash exists.</li>
-              <li><strong>Full fingerprints only:</strong> <code>--key</code>, <code>untrust-key</code>, and <code>--expect-fingerprint</code> require 40/64 hex chars (short key IDs rejected).</li>
-              <li><strong>HTTPS by default:</strong> plain <code>http://</code> is refused unless <code>--allow-http</code> is passed; <code>https</code> to <code>http</code> redirects are always blocked.</li>
-              <li><strong>Explicit key trust:</strong> remote <code>trust-key</code> URLs require <code>--expect-fingerprint</code>; revocations and expiries are preserved and surfaced.</li>
+              <li><strong>Algorithm transparency &amp; policy:</strong> rejects RSA &lt; 2048, DSA, ElGamal, <code>secp256k1</code>, and MD5/SHA-1; reports signing <code>alg</code> + digest and enforces <code>--crypto-policy standard|strict|pq</code>.</li>
+              <li><strong>Post-quantum OpenPGP (RFC 9580 v6):</strong> natively verifies 64-hex v6 keys and signatures using <code>ML-DSA-65+Ed25519</code>, <code>ML-DSA-87+Ed448</code>, and <code>SLH-DSA</code>.</li>
+              <li><strong>Full fingerprints &amp; explicit trust:</strong> remote <code>trust-key</code> URLs require <code>--expect-fingerprint</code> (40/64 hex chars); plain HTTP and HTTPS downgrades are blocked.</li>
             </ul>
           </div>
         </div>
@@ -214,12 +214,12 @@ sudo mv veripkg /usr/local/bin/veripkg</code></pre>
               <tr>
                 <td><code>veripkg verify &lt;file&gt;</code></td>
                 <td>Verify a local file, or re-check all entries in <code>veripkg.json</code> when called without arguments.</td>
-                <td><code>--sums</code>, <code>--sig</code>, <code>--key</code>, <code>--hash</code>, <code>--min-tier</code>, <code>--json</code></td>
+                <td><code>--sums</code>, <code>--sig</code>, <code>--key</code>, <code>--hash</code>, <code>--min-tier</code>, <code>--crypto-policy</code>, <code>--json</code></td>
               </tr>
               <tr>
                 <td><code>veripkg pin &lt;name&gt; &lt;file&gt;</code></td>
                 <td>Verify first (refuses if unverified), then save a portable entry in <code>veripkg.json</code>.</td>
-                <td><code>--name</code>, <code>--min-tier</code>, <code>--manifest</code>, <code>--sums</code>, <code>--sig</code></td>
+                <td><code>--name</code>, <code>--min-tier</code>, <code>--crypto-policy</code>, <code>--manifest</code>, <code>--sums</code>, <code>--sig</code></td>
               </tr>
               <tr>
                 <td><code>veripkg trust-key &lt;ref&gt;</code></td>
@@ -288,11 +288,11 @@ veripkg verify --json</code></pre>
         <div class="evidence-strip">
           <div class="evidence-item">
             <span class="evidence-value">0.5%</span>
-            <span class="evidence-caption">Trials (9 / 1,920) where coding assistants inspected provenance labels (<a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">Shan 2026</a>)</span>
+            <span class="evidence-caption">Trials (9 / 1,920) opening a provenance signal in a custom-harness local-install audit (<a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">Shan 2026</a>)</span>
           </div>
           <div class="evidence-item">
-            <span class="evidence-value">0%</span>
-            <span class="evidence-caption">Trials (0 / 1,920) where assistants ran a signature verification command (<a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">arXiv:2609.07754</a>)</span>
+            <span class="evidence-value">None</span>
+            <span class="evidence-caption">“No trial in any model ran a verification command” in the pre-registered offline audit (<a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">arXiv:2609.07754</a>)</span>
           </div>
           <div class="evidence-item">
             <span class="evidence-value">5.2–21.7%</span>

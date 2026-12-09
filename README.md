@@ -102,6 +102,8 @@ Full details (including the ProtonVPN bootstrap `.deb` case): [docs/SECURITY.md]
 
 - **No silent downgrade:** a failed `--sums`/`--sig` verification always exits `2`, even if `--hash` or a manifest hash is present.
 - **No magic origin detection:** a `--hash` pin is only as trustworthy as where you obtained it; use `--min-tier signed` to forbid hash-only pins.
+- **Explicit cryptographic strength:** `openpgp/v2` rejects RSA < 2048, DSA, ElGamal, `secp256k1`, and MD5/SHA-1/RIPEMD-160. Results always display `alg` (e.g. `ecdsa-p256 / sha256`, `rsa-4096 / sha512`, `mldsa65-ed25519 / sha256`), and `--crypto-policy strict|pq` refuses weaker classical keys without falling back to `--hash`.
+- **RFC 9580 v6 post-quantum ready:** verifies 64-hex v6 keys and signatures using `ML-DSA-65+Ed25519`, `ML-DSA-87+Ed448`, and `SLH-DSA` natively without system `gpg`.
 - **Scope in v0.x:** detached OpenPGP over `SHA256SUMS` + SHA-256 pins. Pair with `gh attestation verify` for Sigstore / GitHub Attestations.
 - **TOCTOU:** download and verify inside a private `0700` directory before running as root.
 
@@ -149,7 +151,7 @@ veripkg version
 <details>
 <summary><strong>3. Commands, Flags &amp; Examples</strong></summary>
 
-Key flags: `--sums`, `--sig`, `--key <40/64-hex-fpr>`, `--hash <64-hex>`, `--name <sums-entry>`, `--min-tier signed|pinned`, `--expect-fingerprint <40/64-hex-fpr>`, `--allow-multi`, `--allow-http`, `--manifest`, `--config`, `--json`. Remote URLs require `https://` by default, and `https://` → `http://` redirects are always blocked.
+Key flags: `--sums`, `--sig`, `--key <40/64-hex-fpr>`, `--hash <64-hex>`, `--name <sums-entry>`, `--min-tier signed|pinned`, `--crypto-policy standard|strict|pq`, `--expect-fingerprint <40/64-hex-fpr>`, `--allow-multi`, `--allow-http`, `--manifest`, `--config`, `--json` (flags can appear before or after positional arguments). Remote URLs require `https://` by default, and `https://` → `http://` redirects are always blocked.
 
 <details>
 <summary>Signed example: HashiCorp Terraform (signing subkey)</summary>
@@ -218,7 +220,7 @@ Importing a revocation certificate for an already-trusted key records the revoca
 <details>
 <summary><strong>4. Using veripkg with AI Coding Agents (2026 Reality Check)</strong></summary>
 
-**Do agent harnesses already protect installations?** No. Harnesses (`Claude Code`, `Codex`, `Cursor`, etc.) sandbox *execution* (`bubblewrap`/Seatbelt) and ask for prompt approvals — they do not verify cryptographic provenance. In a 2026 empirical audit of 1,920 trials ([arXiv:2609.07754](https://arxiv.org/abs/2609.07754)), coding assistants inspected provenance/safety signals in only **0.5%** of installs and ran a verification command in **0%**.
+**Do agent harnesses already protect installations?** No. Harnesses (`Claude Code`, `Codex`, `Cursor`, etc.) sandbox *execution* (`bubblewrap`/Seatbelt) and ask for prompt approvals — they do not enforce cryptographic provenance on out-of-band downloads. Empirically, in a 2026 pre-registered audit of 1,920 trials across two custom harnesses ("gated" and "autonomous") performing local source installs inside offline Docker containers ([arXiv:2609.07754](https://arxiv.org/abs/2609.07754)), assistants opened a provenance/safety signal in only **9/1,920 trials (0.5%)**, and per the abstract, **"no trial in any model ran a verification command"** — concluding that verification *"has to be built into the program that runs the assistant"*.
 
 **How `veripkg` helps:** as a deterministic CLI policy gate (`--json`, `--min-tier signed`, `--key <40-hex-fpr>`, exit `0`/`2`) for out-of-band downloads.
 **Hard rule:** humans own `trust-key` / `--expect-fingerprint` out-of-band; agents must never trust newly fetched keys autonomously.
