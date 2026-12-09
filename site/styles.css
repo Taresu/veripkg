@@ -197,37 +197,41 @@ kbd {
 
 /* Hero */
 .hero {
-  padding: 52px 0 44px;
+  padding: 36px 0 42px;
   border-bottom: 1px solid var(--border);
 }
 
-.hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: 36px;
-  align-items: start;
+.hero-intro {
+  margin-bottom: 24px;
 }
 
 .hero-title {
-  margin: 0 0 14px;
-  font-size: clamp(2rem, 3.6vw, 2.75rem);
+  margin: 0 0 10px;
+  font-size: clamp(1.9rem, 3.4vw, 2.55rem);
   line-height: 1.12;
   letter-spacing: -0.03em;
   font-weight: 800;
 }
 
 .hero-lead {
-  margin: 0 0 22px;
+  margin: 0 0 16px;
   color: var(--text-muted);
-  font-size: 1.06rem;
-  max-width: 48ch;
+  font-size: 1.04rem;
+  max-width: 68ch;
+}
+
+.hero-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
 }
 
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 22px;
 }
 
 .btn {
@@ -353,34 +357,6 @@ kbd {
   border-color: #4b5563;
 }
 
-.sim-scenarios {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px 14px;
-  background: #101620;
-  border-bottom: 1px solid #21262d;
-}
-
-.scenario-btn {
-  appearance: none;
-  background: transparent;
-  color: var(--term-muted);
-  border: 1px solid #26303d;
-  border-radius: 6px;
-  padding: 4px 10px;
-  font-family: var(--font-sans);
-  font-size: 0.8rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.scenario-btn[aria-selected="true"] {
-  background: #1f2937;
-  color: #f0f6fc;
-  border-color: #475569;
-}
-
 .sim-body {
   padding: 16px;
   font-family: var(--font-mono);
@@ -452,16 +428,32 @@ kbd {
 .t-cyan { color: #39c5cf; }
 
 /* Live WASM Playground */
+.pg-shell {
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+
 .pg-header-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
   flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.pg-subheading {
+  margin: 0 0 4px;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .pg-intro {
-  margin-bottom: 18px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  max-width: 72ch;
 }
 
 .pg-engine-bar {
@@ -1039,7 +1031,6 @@ details.drawer[open] summary {
 }
 
 @media (max-width: 860px) {
-  .hero-grid,
   .split-grid,
   .evidence-strip {
     grid-template-columns: 1fr;
