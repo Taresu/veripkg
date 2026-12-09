@@ -25,3 +25,7 @@ coverage.html
 # Cloudflare Wrangler local cache and dev secrets
 .wrangler/
 .dev.vars
+
+# Generated WebAssembly playground artifacts (built via ./scripts/build-wasm.sh)
+site/veripkg.wasm
+site/wasm_exec.js
