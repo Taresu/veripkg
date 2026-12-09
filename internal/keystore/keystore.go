@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/Taresu/veripkg/internal/pgp"
@@ -21,10 +22,22 @@ type Store struct {
 	dir string
 }
 
+// TrustOptions controls how keys are validated before being recorded as trusted.
+type TrustOptions struct {
+	ExpectFingerprint string // require this exact full fingerprint in the input
+	AllowMulti        bool   // allow importing multiple keys from a single bundle
+}
+
+// TrustResult describes a single key processed by TrustWithOptions.
+type TrustResult struct {
+	Info               pgp.KeyInfo
+	RevocationRecorded bool
+}
+
 // Open returns a store rooted at dir/keys, creating it if needed.
 func Open(dir string) (*Store, error) {
 	kdir := filepath.Join(dir, "keys")
-	if err := os.MkdirAll(kdir, 0o755); err != nil {
+	if err := os.MkdirAll(kdir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating key store: %w", err)
 	}
 	return &Store{dir: kdir}, nil
@@ -49,45 +62,110 @@ func DefaultDir() string {
 // Trust records key material (armored or binary, possibly several keys) as
 // trusted and returns the fingerprints added.
 func (s *Store) Trust(keyData []byte) ([]string, error) {
-	entities, err := pgp.ReadKeys(keyData)
+	results, err := s.TrustWithOptions(keyData, TrustOptions{AllowMulti: true})
 	if err != nil {
 		return nil, err
 	}
-	var added []string
-	for _, e := range entities {
-		fpr := pgp.Fingerprint(e.PrimaryKey.Fingerprint)
-		if err := s.writeEntity(fpr, e); err != nil {
-			return nil, err
-		}
-		added = append(added, fpr)
-	}
-	if len(added) == 0 {
-		return nil, fmt.Errorf("no keys found in input")
+	added := make([]string, 0, len(results))
+	for _, r := range results {
+		added = append(added, r.Info.Fingerprint)
 	}
 	return added, nil
 }
 
+// TrustWithOptions validates key material against opts, rejects revoked or
+// expired new keys (while allowing revocation updates for already-trusted
+// keys), and records the selected keys atomically.
+func (s *Store) TrustWithOptions(keyData []byte, opts TrustOptions) ([]TrustResult, error) {
+	entities, err := pgp.ReadKeys(keyData)
+	if err != nil {
+		return nil, err
+	}
+	if len(entities) == 0 {
+		return nil, fmt.Errorf("no keys found in input")
+	}
+
+	var selected []*openpgp.Entity
+	if opts.ExpectFingerprint != "" {
+		want, err := pgp.ValidateFingerprint(opts.ExpectFingerprint)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entities {
+			if pgp.Fingerprint(e.PrimaryKey.Fingerprint) == want {
+				selected = append(selected, e)
+				break
+			}
+		}
+		if len(selected) == 0 {
+			return nil, fmt.Errorf("expected key %s not found in input", want)
+		}
+	} else {
+		if len(entities) > 1 && !opts.AllowMulti {
+			return nil, fmt.Errorf("input contains %d keys; pass --expect-fingerprint <fpr> or --allow-multi to import all", len(entities))
+		}
+		selected = entities
+	}
+
+	now := time.Now()
+	results := make([]TrustResult, 0, len(selected))
+	for _, e := range selected {
+		info := pgp.InspectEntity(e, now)
+		if info.Revoked {
+			if !s.IsTrusted(info.Fingerprint) {
+				return nil, fmt.Errorf("refusing to trust revoked key %s", info.Fingerprint)
+			}
+			if err := s.writeEntity(info.Fingerprint, e); err != nil {
+				return nil, err
+			}
+			results = append(results, TrustResult{Info: info, RevocationRecorded: true})
+			continue
+		}
+		if info.Expired {
+			return nil, fmt.Errorf("refusing to trust expired key %s", info.Fingerprint)
+		}
+		if err := s.writeEntity(info.Fingerprint, e); err != nil {
+			return nil, err
+		}
+		results = append(results, TrustResult{Info: info})
+	}
+	return results, nil
+}
+
 func (s *Store) writeEntity(fpr string, e *openpgp.Entity) (err error) {
 	path := filepath.Join(s.dir, fpr+".asc")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	f, err := os.CreateTemp(s.dir, ".tmp-"+fpr+"-*.asc")
 	if err != nil {
 		return err
 	}
-	// A failed Close on a file we just wrote can mean data wasn't flushed, so
-	// surface it (unless an earlier error already took precedence).
+	tmpPath := f.Name()
 	defer func() {
-		if cerr := f.Close(); cerr != nil && err == nil {
-			err = cerr
+		if err != nil {
+			_ = os.Remove(tmpPath)
 		}
 	}()
+	if err = f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return err
+	}
 	w, err := armorEncoder(f)
 	if err != nil {
+		_ = f.Close()
 		return err
 	}
-	if err := e.Serialize(w); err != nil {
+	if err = e.Serialize(w); err != nil {
+		_ = w.Close()
+		_ = f.Close()
 		return err
 	}
-	return w.Close()
+	if err = w.Close(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
 }
 
 // Keyring loads all trusted keys as a single keyring for signature checking.
@@ -113,12 +191,40 @@ func (s *Store) Keyring() (pgp.Keyring, error) {
 
 // IsTrusted reports whether a key with the given fingerprint is recorded.
 func (s *Store) IsTrusted(fpr string) bool {
-	fpr = strings.ToUpper(strings.TrimSpace(fpr))
-	if fpr == "" {
+	norm, err := pgp.ValidateFingerprint(fpr)
+	if err != nil {
 		return false
 	}
-	_, err := os.Stat(filepath.Join(s.dir, fpr+".asc"))
+	_, err = os.Stat(filepath.Join(s.dir, norm+".asc"))
 	return err == nil
+}
+
+// Remove deletes a trusted key by its full fingerprint.
+func (s *Store) Remove(fpr string) error {
+	norm, err := pgp.ValidateFingerprint(fpr)
+	if err != nil {
+		return err
+	}
+	err = os.Remove(filepath.Join(s.dir, norm+".asc"))
+	if os.IsNotExist(err) {
+		return fmt.Errorf("key %s is not in the trusted keystore", norm)
+	}
+	return err
+}
+
+// Inspect loads all trusted keys and returns their metadata sorted by fingerprint.
+func (s *Store) Inspect() ([]pgp.KeyInfo, error) {
+	kr, err := s.Keyring()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	out := make([]pgp.KeyInfo, 0, len(kr))
+	for _, e := range kr {
+		out = append(out, pgp.InspectEntity(e, now))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Fingerprint < out[j].Fingerprint })
+	return out, nil
 }
 
 // Trusted returns the sorted fingerprints of all trusted keys.
