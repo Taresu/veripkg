@@ -78,3 +78,13 @@ Regularly audit and remediate all six GitHub Security surfaces via `gh api`:
 - Security Policy & Private Reporting: `SECURITY.md` + `gh api repos/Taresu/veripkg/private-vulnerability-reporting`
 
 Keep Go dependencies (`go.mod`/`go.sum`) and SHA-pinned GitHub Actions up to date (backed by `.github/dependabot.yml` and `govulncheck` in CI) and fix reachable vulnerabilities before releasing.
+
+## AI co-authorship in commits
+
+Every commit an AI agent creates ends with a `Co-authored-by` trailer for that agent, after a blank line, so each commit shows which agent co-wrote it:
+
+- Claude Code: `Co-Authored-By: Claude <model name> <noreply@anthropic.com>`
+- Codex: `Co-authored-by: Codex <noreply@openai.com>`
+- Google Antigravity: `Co-authored-by: Antigravity <antigravity@google.com>`
+
+Only the agent that actually wrote the change signs it. Never add a trailer for another agent, and never rewrite published history to add trailers.
