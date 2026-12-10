@@ -22,11 +22,12 @@
 </p>
 
 <p align="center">
-  <a href="https://veripkg.thales-salata.dev/">Documentation &amp; Landing Page</a> ·
+  <a href="https://veripkg.thales-salata.dev/">Documentation &amp; Live Verifier</a> ·
   <a href="docs/SECURITY.md">Security Model &amp; Architecture</a> ·
   <a href="docs/AI_AGENTS.md">AI Agents Guide</a> ·
   <a href="docs/TESTING.md">Test Scenarios</a> ·
-  <a href="docs/REFERENCES.md">Technical References</a>
+  <a href="docs/REFERENCES.md">Technical References</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 ---
@@ -41,9 +42,10 @@
 |---|---|---|
 | `VERIFIED (signed)` | SHA-256 matched a `SHA256SUMS` whose OpenPGP detached signature verified against an explicitly trusted key. | `0` |
 | `VERIFIED (pinned hash)` | Matched a 64-hex SHA-256 hash recorded earlier (integrity only; authenticity depends on pin origin). | `0` |
-| `UNVERIFIED` | No independent trusted source, failed/revoked/expired signature, or `--min-tier` violation. | `2` |
+| `UNVERIFIED` | No independent trusted source, failed/revoked/expired signature, weak algorithm, or `--min-tier` / `--crypto-policy` violation. | `2` |
+| *Operational error* | Nothing was verified: the check could not run (missing file, bad flags, HTTP/network failure, invalid fingerprint, unsupported key format). | `1` |
 
-Exit code `1` indicates an operational error (missing file, bad flags, HTTP/network failure, invalid fingerprint). TTY output is automatically color-styled (honoring `NO_COLOR` / `CLICOLOR_FORCE`); pipes and `--json` remain clean plain output.
+The exit code answers one question — may you proceed? Both `VERIFIED` tiers exit `0`; the tier in the output (`tier` in `--json`) says which anchor was proven. Require a signature with `--min-tier signed` (implied by `--crypto-policy strict|pq`). Treat `1` like a refusal. TTY output is automatically color-styled (honoring `NO_COLOR` / `CLICOLOR_FORCE`); pipes and `--json` remain clean plain output.
 
 ### Commands
 
@@ -78,6 +80,10 @@ veripkg verify app-1.2.3.tar.gz \
   </picture>
 </p>
 
+### Try it in the browser
+
+The **[Live Verifier](https://veripkg.thales-salata.dev/)** runs the same pure-Go decision engine compiled to WebAssembly: load presets (P-384, Ed25519, RFC 9580 v6 `ML-DSA-65+Ed25519`, weak SHA-1, revoked key, same-page hash), tamper with the file, sums, or signature, switch `--min-tier` / `--crypto-policy`, and see the tier, reason, and exit code the CLI would return. Files are hashed in browser memory and never uploaded.
+
 ---
 
 ## Deep Dives
@@ -105,6 +111,8 @@ Full details (including the ProtonVPN bootstrap `.deb` case): [docs/SECURITY.md]
 - **No magic origin detection:** a `--hash` pin is only as trustworthy as where you obtained it; use `--min-tier signed` to forbid hash-only pins.
 - **Explicit cryptographic strength:** `openpgp/v2` rejects RSA < 2048, DSA, ElGamal, `secp256k1`, and MD5/SHA-1/RIPEMD-160. Results always display `alg` (e.g. `ecdsa-p256 / sha256`, `rsa-4096 / sha512`, `mldsa65-ed25519 / sha256`), and `--crypto-policy strict|pq` refuses weaker classical keys without falling back to `--hash` and, unless `--min-tier pinned` is given explicitly, also refuses hash-only results.
 - **RFC 9580 v6 post-quantum ready:** verifies 64-hex v6 keys and signatures using `ML-DSA-65+Ed25519`, `ML-DSA-87+Ed448`, and `SLH-DSA` natively without system `gpg`.
+- **No OpenPGP v5 keys:** GnuPG 2.3+/2.4 writes Ed448/X448 keys in the non-standard LibrePGP v5 format, which `trust-key` refuses with an explicit error. Use a v6 Ed448 key, RSA ≥ 3072, or ECDSA P-384 instead.
+- **Refusals name the real cause:** weak digest, weak or revoked/expired (sub)key, expired signature, or unknown issuer — and never suggest running `trust-key`.
 - **Scope in v0.x:** detached OpenPGP over `SHA256SUMS` + SHA-256 pins. Pair with `gh attestation verify` for Sigstore / GitHub Attestations.
 - **TOCTOU:** download and verify inside a private `0700` directory before running as root.
 
@@ -224,7 +232,7 @@ Importing a revocation certificate for an already-trusted key records the revoca
 **Do agent harnesses already protect installations?** No. Harnesses (`Claude Code`, `Codex`, `Cursor`, etc.) sandbox *execution* (`bubblewrap`/Seatbelt) and ask for prompt approvals — they do not enforce cryptographic provenance on out-of-band downloads. Empirically, in a 2026 pre-registered audit of 1,920 trials across two custom harnesses ("gated" and "autonomous") performing local source installs inside offline Docker containers ([arXiv:2609.07754](https://arxiv.org/abs/2609.07754)), assistants opened a provenance/safety signal in only **9/1,920 trials (0.5%)**, and per the abstract, **"no trial in any model ran a verification command"** — concluding that verification *"has to be built into the program that runs the assistant"*.
 
 **How `veripkg` helps:** as a deterministic CLI policy gate (`--json`, `--min-tier signed`, `--key <40-hex-fpr>`, exit `0`/`2`) for out-of-band downloads.
-**Hard rule:** humans own `trust-key` / `--expect-fingerprint` out-of-band; agents must never trust newly fetched keys autonomously.
+**Hard rule:** humans own `trust-key` / `--expect-fingerprint` out-of-band; agents must never trust newly fetched keys autonomously. Refusal reasons are written to be safe to show an agent: they state the cause and never instruct it to trust a key.
 
 <details>
 <summary>Drop-in policy snippet for AGENTS.md / CLAUDE.md</summary>
@@ -251,6 +259,23 @@ Full analysis & safe wrapper pattern: [docs/AI_AGENTS.md](docs/AI_AGENTS.md).
 - **Government & Advisories:** [ENISA Threat Landscape](https://www.enisa.europa.eu/publications/threat-landscape-for-supply-chain-attacks) · [UK ICO (2024)](https://ico.org.uk/media/about-the-ico/documents/4029486/learning-from-the-mistakes-of-others-retrospective-review.pdf) · [NCSC NZ](https://www.ncsc.govt.nz/protect-your-organisation/supply-chain-cyber-security-in-safe-hands/)
 
 Full annotated bibliography: [docs/REFERENCES.md](docs/REFERENCES.md).
+
+</details>
+
+<details>
+<summary><strong>6. Development, Testing &amp; Releases</strong></summary>
+
+```bash
+go build ./... && go vet ./... && gofmt -l .     # build + static checks (CI fails on unformatted files)
+go test -race ./...                              # unit + in-process CLI integration tests
+./scripts/test-scenarios.sh --require-gpg        # 43 end-to-end scenarios (real GnuPG keys, Worker, Go race)
+./scripts/sandbox.sh --list                      # isolated manual/agent playgrounds (clean, tampered, weak-crypto, …)
+./scripts/build-wasm.sh                          # build the Live Verifier engine (site/veripkg.wasm, gitignored)
+```
+
+- **Site:** `site/` is served by a Cloudflare Worker (`wrangler.jsonc`); `wrangler deploy` rebuilds the WebAssembly engine automatically before uploading.
+- **Releases:** tags `vX.Y.Z` follow SemVer 2.0.0 and are cut only when CI (`test`, `lint`, `vulncheck`, `scenarios`) is green on `main`; release notes are published from the matching [CHANGELOG.md](CHANGELOG.md) section, with SLSA build provenance.
+- **Workflow & commit rules:** [CONTRIBUTING.md](CONTRIBUTING.md) · scenario catalog: [docs/TESTING.md](docs/TESTING.md) · reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 
 </details>
 

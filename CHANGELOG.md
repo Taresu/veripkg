@@ -7,6 +7,12 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Changed
+- **Site deploys:** `wrangler deploy` now rebuilds the Live Verifier WebAssembly engine automatically, so the site can no longer ship without it or with a stale one. The GitHub Pages copy (which lacked the engine) was retired; the site is served only from `https://veripkg.thales-salata.dev/`.
+
+### Documentation
+- README now covers the Live Verifier, the exit-code contract (including `1`), OpenPGP v5 key limitations, refusal-reason guarantees, and a development/testing/release section.
+
 ---
 
 ## [v0.5.0] - 2026-12-10
