@@ -906,6 +906,20 @@ th {
   border: 1px solid var(--refused-border);
 }
 
+.tag-error {
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+
+.table-note {
+  margin: 0.75rem 0 0;
+  padding: 0 1rem 1rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
 /* Two-column callouts */
 .split-grid {
   display: grid;

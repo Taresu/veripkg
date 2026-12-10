@@ -240,8 +240,19 @@
                 <td>Refusal — never prints a passing badge and never falls back to a pinned hash on signature failure.</td>
                 <td><code>2</code></td>
               </tr>
+              <tr>
+                <td><span class="tier-tag tag-error">Operational error</span></td>
+                <td>Nothing was verified: the check could not run (bad flag or fingerprint, unreadable file, network or fetch failure).</td>
+                <td>Not a verdict — treat it like a refusal and do not run the file.</td>
+                <td><code>1</code></td>
+              </tr>
             </tbody>
           </table>
+          <p class="table-note">
+            The exit code answers one question — may you proceed? Both <code>VERIFIED</code> tiers exit <code>0</code>;
+            the tier in the output (or <code>tier</code> in <code>--json</code>) says which anchor was proven. Require a
+            signature with <code>--min-tier signed</code> (implied by <code>--crypto-policy strict|pq</code>).
+          </p>
         </div>
 
         <div class="split-grid">
