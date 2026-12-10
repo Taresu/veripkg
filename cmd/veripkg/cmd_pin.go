@@ -13,7 +13,7 @@ import (
 
 // cmdPin verifies a file and, only if it passes, records it in the manifest so
 // it can be re-checked later with a bare `veripkg verify`. Pinning a file that
-// does not verify is refused — the manifest only ever holds trusted entries.
+// does not verify is refused, so the manifest only ever holds trusted entries.
 func cmdPin(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("pin", flag.ContinueOnError)
 	fs.SetOutput(stderr)

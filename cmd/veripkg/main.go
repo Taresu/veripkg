@@ -2,8 +2,8 @@
 // against a trusted expected value, and reports which trust tier was achieved.
 //
 // It exists because package managers already verify repo packages
-// cryptographically, but files you fetch by hand — bootstrap .debs, install
-// scripts, AppImages, tarballs — get no such check. veripkg fills that gap
+// cryptographically, but files you fetch by hand (bootstrap .debs, install
+// scripts, AppImages, tarballs) get no such check. veripkg fills that gap
 // without ever reporting success unless the expected value came from a source
 // independent of the download.
 package main

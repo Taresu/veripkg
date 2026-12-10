@@ -30,7 +30,7 @@ type verifyInput struct {
 }
 
 // verifyOne runs the trust-tier orchestration. The returned error signals an
-// operational failure (bad input, missing file, fetch error) — exit code 1.
+// operational failure (bad input, missing file, fetch error), exit code 1.
 // A non-error return always carries a Result whose tier decides success vs.
 // refusal. Signed verification never silently downgrades to a pinned hash.
 func verifyOne(ctx context.Context, in verifyInput) (verify.Result, error) {

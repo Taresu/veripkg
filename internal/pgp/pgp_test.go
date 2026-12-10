@@ -99,7 +99,7 @@ func TestVerifyDetachedNoKeys(t *testing.T) {
 // TestVerifyDetachedSubkeySignature locks in the real-world case (observed with
 // HashiCorp Terraform): the signature is made by a dedicated *signing subkey*,
 // not the primary key. Verification must still succeed against a keyring holding
-// the primary, and must report the PRIMARY fingerprint — that's the identity a
+// the primary, and must report the PRIMARY fingerprint, since that's the identity a
 // user trusts with `trust-key` and requires via `--key`.
 func TestVerifyDetachedSubkeySignature(t *testing.T) {
 	e := newTestEntity(t, &packet.Config{

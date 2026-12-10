@@ -4,7 +4,7 @@
 //
 // It answers two questions: did this detached signature verify against one of
 // these explicitly trusted keys, and which key/signature algorithms were used?
-// It does not manage trust — the caller supplies only keys it already trusts
+// It does not manage trust: the caller supplies only keys it already trusts
 // (see internal/keystore).
 package pgp
 
@@ -361,7 +361,7 @@ func checkPublicKeyStrength(pk *packet.PublicKey) error {
 func ClassifyVerifyError(err error) string {
 	switch {
 	case IsKeyRevoked(err):
-		return "signing key or subkey has been REVOKED — do not trust this file"
+		return "signing key or subkey has been REVOKED; do not trust this file"
 	case IsKeyExpired(err):
 		return "signing key or subkey has expired"
 	case IsSignatureExpired(err):

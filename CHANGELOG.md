@@ -10,6 +10,9 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 ### Changed
 - **Site deploys:** `wrangler deploy` now rebuilds the Live Verifier WebAssembly engine automatically, so the site can no longer ship without it or with a stale one. The GitHub Pages copy (which lacked the engine) was retired; the site is served only from `https://veripkg.thales-salata.dev/`.
 
+### Changed
+- CLI messages no longer use em dashes (for example, the revocation reason is now `signing key or subkey has been REVOKED; do not trust this file`).
+
 ### Changed (site)
 - **Calmer Live Verifier:** one scenario selector, a large verdict (tier, exit code, reason) as the focal point, and "Change 1 byte / Edit the checksum / Corrupt the signature" as the main actions; inputs and flags move into a collapsed "Edit inputs and flags" panel. Green is reserved for `VERIFIED`, monospace for real commands and hashes, and the hero drops the duplicate tech row and GitHub button. Fixes a "Loading WASM..." button that stayed visible after the engine loaded, and the mobile header wrapping onto three lines.
 

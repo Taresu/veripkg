@@ -74,7 +74,7 @@ func renderUsage(w io.Writer) string {
 	var b strings.Builder
 
 	b.WriteString(p.bold("veripkg"))
-	b.WriteString(" — verify out-of-band downloads against a trusted source\n\n")
+	b.WriteString(": verify out-of-band downloads against a trusted source\n\n")
 
 	b.WriteString(p.bold("USAGE:\n"))
 	b.WriteString("    veripkg <command> [options]\n\n")
@@ -98,7 +98,7 @@ func renderUsage(w io.Writer) string {
 		p.boldGreen("✓ VERIFIED (signed)"))
 	fmt.Fprintf(&b, "    %s   file matched a hash you recorded earlier\n",
 		p.boldYellow("✓ VERIFIED (pinned hash)"))
-	fmt.Fprintf(&b, "    %s               no independent trusted source — treated as failure\n\n",
+	fmt.Fprintf(&b, "    %s               no independent trusted source; treated as failure\n\n",
 		p.boldRed("✗ UNVERIFIED"))
 
 	b.WriteString(p.bold("EXIT CODES & OUTPUT:\n"))

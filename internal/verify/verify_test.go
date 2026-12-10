@@ -30,7 +30,7 @@ func TestPinnedHash(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := PinnedHash("f", tt.actual, tt.expected)
 			if r.Tier != tt.want {
-				t.Fatalf("Tier = %v (%s), want %v — %s", r.Tier, r.Tier, tt.want, r.Reason)
+				t.Fatalf("Tier = %v (%s), want %v: %s", r.Tier, r.Tier, tt.want, r.Reason)
 			}
 		})
 	}
@@ -56,7 +56,7 @@ func TestSignedSums(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := SignedSums("f", tt.file, tt.actual, sums, tt.keyFpr)
 			if r.Tier != tt.want {
-				t.Fatalf("Tier = %v (%s), want %v — %s", r.Tier, r.Tier, tt.want, r.Reason)
+				t.Fatalf("Tier = %v (%s), want %v: %s", r.Tier, r.Tier, tt.want, r.Reason)
 			}
 			if tt.want == TierSigned && r.KeyFingerprint == "" {
 				t.Error("expected key fingerprint recorded on signed result")

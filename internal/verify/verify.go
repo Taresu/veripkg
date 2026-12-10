@@ -1,4 +1,4 @@
-// Package verify holds the trust-tier decision logic — the security core of
+// Package verify holds the trust-tier decision logic, the security core of
 // veripkg. It is deliberately free of I/O: callers fetch bytes, compute the
 // file digest, and verify signatures elsewhere, then hand the results here to
 // decide which trust tier (if any) was achieved.
@@ -24,7 +24,7 @@ const (
 	// This is a refusal, not a success.
 	TierUnverified Tier = iota
 	// TierPinnedHash means the file matched a hash the user recorded earlier.
-	// Integrity against that pin only — no authenticity guarantee.
+	// Integrity against that pin only; no authenticity guarantee.
 	TierPinnedHash
 	// TierSigned means the file's hash appeared in a SHA256SUMS whose GPG
 	// signature verified against a pinned, trusted key. Integrity + authenticity.
