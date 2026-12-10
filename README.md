@@ -82,7 +82,7 @@ veripkg verify app-1.2.3.tar.gz \
 
 ### Try it in the browser
 
-The **[Live Verifier](https://veripkg.thales-salata.dev/)** runs the same pure-Go decision engine compiled to WebAssembly: load presets (P-384, Ed25519, RFC 9580 v6 `ML-DSA-65+Ed25519`, weak SHA-1, revoked key, same-page hash), tamper with the file, sums, or signature, switch `--min-tier` / `--crypto-policy`, and see the tier, reason, and exit code the CLI would return. Files are hashed in browser memory and never uploaded.
+The **[Live Verifier](https://veripkg.thales-salata.dev/)** runs the same pure-Go engine in your browser, compiled to WebAssembly. Pick a scenario (signed P-384, Ed25519, post-quantum ML-DSA, weak SHA-1, revoked key, or a hash from the same page), then try to break it: change 1 byte, edit the checksum, or corrupt the signature. The verdict shows the tier, exit code and reason the CLI would give, next to the CLI output itself. Inputs, `--min-tier` and `--crypto-policy` are under "Edit inputs and flags", where you can also check a local file. Files are hashed in memory and never uploaded.
 
 ---
 
