@@ -100,16 +100,35 @@
     format: "terminal",
     lastResponse: null,
     lastElapsedMs: 0,
-    debounceTimer: null
+    debounceTimer: null,
+    dirty: false // true once the visitor tampers with or edits the scenario
   };
 
-  function setStatusBadge(cls, text) {
-    var badge = document.getElementById("pg-status-badge");
-    if (!badge) {
+  // Shows a loading or error state in the verdict area. Once the engine is
+  // ready, the verdict itself replaces this; there is no separate status badge.
+  function setEngineState(state, message) {
+    var verdict = document.getElementById("pg-verdict");
+    var tierEl = document.getElementById("pg-verdict-tier");
+    var reasonEl = document.getElementById("pg-verdict-reason");
+    var noteEl = document.getElementById("pg-note");
+    var exitEl = document.getElementById("pg-exit-badge");
+    var loadBtn = document.getElementById("pg-load-btn");
+    if (!verdict || !tierEl) {
       return;
     }
-    badge.className = "pg-status " + cls;
-    badge.textContent = text;
+    verdict.className = "pg-verdict pg-verdict-" + state;
+    tierEl.textContent = state === "error" ? "The verifier could not load" : "Loading the verifier…";
+    if (reasonEl) { reasonEl.textContent = message || ""; }
+    if (noteEl) { noteEl.textContent = ""; }
+    if (exitEl) { exitEl.setAttribute("hidden", ""); }
+    if (loadBtn) {
+      if (state === "error") {
+        loadBtn.removeAttribute("hidden");
+        loadBtn.disabled = false;
+      } else {
+        loadBtn.setAttribute("hidden", "");
+      }
+    }
   }
 
   function loadScriptOnce(src) {
@@ -136,12 +155,7 @@
     }
 
     pgState.engineStatus = "loading";
-    setStatusBadge("pg-status-loading", "Loading Go WASM (~2.2 MB)...");
-    var loadBtn = document.getElementById("pg-load-btn");
-    if (loadBtn) {
-      loadBtn.disabled = true;
-      loadBtn.textContent = "Loading WASM...";
-    }
+    setEngineState("loading", "Downloading the engine (about 2 MB).");
 
     pgState.loadPromise = loadScriptOnce("./wasm_exec.js")
       .then(function () {
@@ -184,25 +198,12 @@
           pgState.presetsById[p.id] = p;
         });
         pgState.engineStatus = "ready";
-        setStatusBadge("pg-status-ready", "WASM ready · OpenPGP v2 + ML-DSA");
-        if (loadBtn) {
-          loadBtn.setAttribute("hidden", "");
-        }
         applyPreset(pgState.activePresetId);
       })
       .catch(function (err) {
         pgState.engineStatus = "error";
         pgState.loadPromise = null;
-        setStatusBadge("pg-status-error", "WASM load failed");
-        if (loadBtn) {
-          loadBtn.removeAttribute("hidden");
-          loadBtn.disabled = false;
-          loadBtn.textContent = "Retry Load Engine";
-        }
-        var outEl = document.getElementById("pg-output");
-        if (outEl) {
-          outEl.textContent = "Failed to initialize WebAssembly engine: " + (err && err.message ? err.message : String(err));
-        }
+        setEngineState("error", err && err.message ? err.message : String(err));
       });
 
     return pgState.loadPromise;
@@ -215,11 +216,12 @@
     }
     pgState.activePresetId = id;
     pgState.uploadedBytes = null;
+    pgState.dirty = false;
 
-    var presetBtns = document.querySelectorAll("[data-pg-preset]");
-    presetBtns.forEach(function (btn) {
-      btn.setAttribute("aria-selected", btn.getAttribute("data-pg-preset") === id ? "true" : "false");
-    });
+    var presetSelect = document.getElementById("pg-preset-select");
+    if (presetSelect) { presetSelect.value = id; }
+    var summaryEl = document.getElementById("pg-scenario-summary");
+    if (summaryEl) { summaryEl.textContent = preset.summary || ""; }
 
     var fileNameEl = document.getElementById("pg-file-name");
     var fileTextEl = document.getElementById("pg-file-text");
@@ -411,8 +413,10 @@
 
     var timingEl = document.getElementById("pg-timing");
     if (timingEl) {
-      timingEl.textContent = pgState.lastElapsedMs.toFixed(1) + " ms · Go WASM";
+      timingEl.textContent = "Ran in " + pgState.lastElapsedMs.toFixed(1) + " ms in your browser.";
     }
+
+    renderVerdict(resp);
 
     var outEl = document.getElementById("pg-output");
     if (outEl) {
@@ -484,16 +488,55 @@
       }
     }
 
+  }
+
+  // The verdict is the headline of the Live Verifier: the tier in large type,
+  // the exit code, the engine's reason, and one line of context.
+  function renderVerdict(resp) {
+    var verdict = document.getElementById("pg-verdict");
+    var tierEl = document.getElementById("pg-verdict-tier");
+    var reasonEl = document.getElementById("pg-verdict-reason");
     var noteEl = document.getElementById("pg-note");
+    var exitEl = document.getElementById("pg-exit-badge");
+    if (!verdict || !tierEl) {
+      return;
+    }
+    var r = resp.result || {};
+    var state = "refused";
+    var label = "\u2717 " + (r.tier || "UNVERIFIED");
+    if (resp.error) {
+      state = "error";
+      label = "Could not run the check";
+    } else if (r.tier === "VERIFIED (signed)") {
+      state = "signed";
+      label = "\u2713 " + r.tier;
+    } else if (r.tier === "VERIFIED (pinned hash)") {
+      state = "pinned";
+      label = "\u2713 " + r.tier;
+    }
+    verdict.className = "pg-verdict pg-verdict-" + state;
+    tierEl.textContent = label;
+
+    if (exitEl) {
+      exitEl.textContent = "exit " + resp.exit_code;
+      exitEl.removeAttribute("hidden");
+    }
+    if (reasonEl) {
+      // Full fingerprints and hashes are in the CLI output beside it; keep the verdict short.
+      reasonEl.textContent = resp.error ? resp.error : (r.reason || "")
+        .replace(/\s*\(key [0-9A-F]+\)$/, "")
+        .replace(/\b([0-9a-f]{12})[0-9a-f]{52}\b/gi, "$1…");
+    }
     if (noteEl) {
       var preset = pgState.presetsById[pgState.activePresetId];
-      if (resp.exit_code === 0) {
-        noteEl.textContent = preset ? preset.expected_note : "Verification succeeded in real Go WebAssembly.";
-      } else if (resp.error) {
-        noteEl.textContent = "Operational error (exit 1): invalid policy, tier, or fingerprint input.";
+      if (!pgState.dirty && preset && preset.expected_note) {
+        noteEl.textContent = preset.expected_note;
+      } else if (resp.exit_code === 2) {
+        noteEl.textContent = "veripkg refused and did not fall back to any weaker source.";
+      } else if (resp.exit_code === 1) {
+        noteEl.textContent = "Exit 1 means the check could not run. Treat it like a refusal.";
       } else {
-        var reason = (resp.result && resp.result.reason) ? resp.result.reason : "verification refused";
-        noteEl.textContent = "Refused with exit 2 (" + reason + "). Notice how veripkg fails closed without falling back to unauthenticated sources.";
+        noteEl.textContent = "Still verified with your changes.";
       }
     }
   }
@@ -503,6 +546,7 @@
       applyPreset(pgState.activePresetId);
       return;
     }
+    pgState.dirty = true;
 
     var fileTextEl = document.getElementById("pg-file-text");
     var sumsEl = document.getElementById("pg-sums-text");
@@ -568,20 +612,17 @@
       });
     }
 
-    document.querySelectorAll("[data-pg-preset]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var id = btn.getAttribute("data-pg-preset");
-        pgState.activePresetId = id;
-        document.querySelectorAll("[data-pg-preset]").forEach(function (other) {
-          other.setAttribute("aria-selected", other === btn ? "true" : "false");
-        });
+    var presetSelect = document.getElementById("pg-preset-select");
+    if (presetSelect) {
+      presetSelect.addEventListener("change", function () {
+        pgState.activePresetId = presetSelect.value;
         if (pgState.engineStatus === "ready") {
-          applyPreset(id);
+          applyPreset(presetSelect.value);
         } else {
           loadWasmEngine();
         }
       });
-    });
+    }
 
     document.querySelectorAll("[data-pg-pane]").forEach(function (tab) {
       tab.addEventListener("click", function () {
@@ -614,6 +655,7 @@
       var el = document.getElementById(id);
       if (el) {
         el.addEventListener("change", function () {
+          pgState.dirty = true;
           if (pgState.engineStatus === "ready") {
             runPlaygroundVerify();
           } else {
@@ -627,6 +669,7 @@
       var el = document.getElementById(id);
       if (el) {
         el.addEventListener("input", function () {
+          pgState.dirty = true;
           if (pgState.engineStatus === "ready") {
             schedulePlaygroundVerify();
           }
@@ -644,6 +687,7 @@
         }
         f.arrayBuffer().then(function (buf) {
           pgState.uploadedBytes = new Uint8Array(buf);
+          pgState.dirty = true;
           var fileNameEl = document.getElementById("pg-file-name");
           var fileTextEl = document.getElementById("pg-file-text");
           if (fileNameEl) { fileNameEl.value = f.name; }
