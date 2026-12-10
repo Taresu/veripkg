@@ -449,3 +449,47 @@ func TestDiagnosticsForWeakHashAndUntrustedIssuer(t *testing.T) {
 		t.Fatalf("untrusted issuer expected exit 2 without trust-key hint, got code=%d out=%s", code, out)
 	}
 }
+
+func TestKeysListsSubkeysWithStatus(t *testing.T) {
+	rsaCfg := &packet.Config{Algorithm: packet.PubKeyAlgoRSA, RSABits: 3072, DefaultHash: crypto.SHA256}
+	e, err := openpgp.NewEntity("Signer", "", "signer@example.com", rsaCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AddSigningSubkey(&packet.Config{Algorithm: packet.PubKeyAlgoECDSA, Curve: packet.CurveNistP384, DefaultHash: crypto.SHA384}); err != nil {
+		t.Fatal(err)
+	}
+	signing := &e.Subkeys[len(e.Subkeys)-1]
+	if err := signing.Revoke(packet.KeyCompromised, "test", nil); err != nil {
+		t.Fatal(err)
+	}
+	var pubBuf bytes.Buffer
+	if err := e.Serialize(&pubBuf); err != nil {
+		t.Fatal(err)
+	}
+	dir, cfgDir := t.TempDir(), t.TempDir()
+	keyPath := filepath.Join(dir, "key.pub")
+	if err := os.WriteFile(keyPath, pubBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := runCLI("trust-key", "--config", cfgDir, keyPath); code != exitVerified {
+		t.Fatalf("trust-key failed: code=%d err=%s", code, errs)
+	}
+
+	code, out, errs := runCLI("keys", "--config", cfgDir)
+	if code != exitVerified {
+		t.Fatalf("keys failed: code=%d err=%s", code, errs)
+	}
+	subFpr := pgp.Fingerprint(signing.PublicKey.Fingerprint)
+	var subLine string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, subFpr) {
+			subLine = line
+		}
+	}
+	for _, want := range []string{"└ sub", "[ecdsa-p384]", "(sign)", "[REVOKED]"} {
+		if !strings.Contains(subLine, want) {
+			t.Fatalf("subkey line missing %q: %q\nfull output:\n%s", want, subLine, out)
+		}
+	}
+}

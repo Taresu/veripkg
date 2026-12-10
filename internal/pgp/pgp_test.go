@@ -632,3 +632,38 @@ func TestReadKeysRejectsV5WithSpecificError(t *testing.T) {
 		t.Fatalf("garbage: expected generic error, got %v", err)
 	}
 }
+
+func TestInspectEntitySubkeys(t *testing.T) {
+	rsaCfg := &packet.Config{Algorithm: packet.PubKeyAlgoRSA, RSABits: 3072, DefaultHash: crypto.SHA256}
+	e := newTestEntity(t, rsaCfg)
+	sigCfg := &packet.Config{Algorithm: packet.PubKeyAlgoECDSA, Curve: packet.CurveNistP384, DefaultHash: crypto.SHA384}
+	if err := e.AddSigningSubkey(sigCfg); err != nil {
+		t.Fatal(err)
+	}
+	shortCfg := &packet.Config{Algorithm: packet.PubKeyAlgoEdDSA, DefaultHash: crypto.SHA256, KeyLifetimeSecs: 60}
+	if err := e.AddSigningSubkey(shortCfg); err != nil {
+		t.Fatal(err)
+	}
+	// NewEntity adds an encryption subkey first; the two signing subkeys follow.
+	if len(e.Subkeys) != 3 {
+		t.Fatalf("expected 3 subkeys, got %d", len(e.Subkeys))
+	}
+	if err := e.Subkeys[1].Revoke(packet.KeyCompromised, "test", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	info := InspectEntity(pubKeyring(t, e)[0], time.Now().Add(2*time.Minute))
+	if len(info.Subkeys) != 3 {
+		t.Fatalf("expected 3 subkeys in KeyInfo, got %d", len(info.Subkeys))
+	}
+	enc, revoked, short := info.Subkeys[0], info.Subkeys[1], info.Subkeys[2]
+	if !enc.CanEncrypt || enc.CanSign || enc.Revoked || enc.Expired {
+		t.Fatalf("encryption subkey: %+v", enc)
+	}
+	if revoked.Algorithm != "ecdsa-p384" || !revoked.CanSign || !revoked.Revoked {
+		t.Fatalf("revoked signing subkey: %+v", revoked)
+	}
+	if short.Algorithm != "ed25519" || !short.CanSign || !short.Expired || short.Expires == nil || short.Revoked {
+		t.Fatalf("expired signing subkey: %+v", short)
+	}
+}

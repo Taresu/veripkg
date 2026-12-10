@@ -543,6 +543,22 @@ type KeyInfo struct {
 	Expires     *time.Time
 	Revoked     bool
 	Expired     bool
+	Subkeys     []SubkeyInfo
+}
+
+// SubkeyInfo describes a subkey bound to a primary key and its validity status.
+// The crypto policy checks the subkey that actually signs, which can differ
+// from the primary (for example an RSA-4096 primary with a signing subkey).
+type SubkeyInfo struct {
+	Fingerprint string
+	Algorithm   string
+	PostQuantum bool
+	CanSign     bool
+	CanEncrypt  bool
+	Created     time.Time
+	Expires     *time.Time
+	Revoked     bool
+	Expired     bool
 }
 
 // InspectEntity extracts metadata and revocation/expiry status from an OpenPGP entity.
@@ -574,6 +590,44 @@ func InspectEntity(e *openpgp.Entity, now time.Time) KeyInfo {
 		info.Expires = &exp
 		if !now.Before(exp) {
 			info.Expired = true
+		}
+	}
+	for i := range e.Subkeys {
+		if sk := inspectSubkey(&e.Subkeys[i], now); sk != nil {
+			info.Subkeys = append(info.Subkeys, *sk)
+		}
+	}
+	return info
+}
+
+func inspectSubkey(sk *openpgp.Subkey, now time.Time) *SubkeyInfo {
+	if sk.PublicKey == nil {
+		return nil
+	}
+	info := &SubkeyInfo{
+		Fingerprint: Fingerprint(sk.PublicKey.Fingerprint),
+		Algorithm:   KeyAlgorithm(sk.PublicKey),
+		PostQuantum: IsPostQuantumKey(sk.PublicKey),
+		Created:     sk.PublicKey.CreationTime.UTC(),
+	}
+	_, err := sk.Verify(now, nil)
+	if errors.Is(err, pgperrors.ErrKeyRevoked) || sk.Revoked(nil, now) {
+		info.Revoked = true
+	}
+	if errors.Is(err, pgperrors.ErrKeyExpired) {
+		info.Expired = true
+	}
+	// Read flags and lifetime from the latest binding signature regardless of
+	// expiry, so an expired subkey still shows what it was for.
+	if binding, berr := sk.LatestValidBindingSignature(time.Time{}, nil); berr == nil && binding != nil {
+		info.CanSign = binding.FlagsValid && binding.FlagSign
+		info.CanEncrypt = binding.FlagsValid && (binding.FlagEncryptCommunications || binding.FlagEncryptStorage)
+		if binding.KeyLifetimeSecs != nil && *binding.KeyLifetimeSecs > 0 {
+			exp := info.Created.Add(time.Duration(*binding.KeyLifetimeSecs) * time.Second)
+			info.Expires = &exp
+			if !now.Before(exp) {
+				info.Expired = true
+			}
 		}
 	}
 	return info

@@ -163,6 +163,41 @@ func cmdKeys(args []string, stdout, stderr io.Writer) int {
 			b.WriteString(pOut.dim(strings.Join(info.UserIDs, ", ")))
 		}
 		fmt.Fprintln(stdout, b.String())
+		for _, sk := range info.Subkeys {
+			fmt.Fprintln(stdout, formatSubkey(pOut, sk))
+		}
 	}
 	return exitVerified
+}
+
+// formatSubkey renders one subkey line, indented under its primary key.
+func formatSubkey(pOut palette, sk pgp.SubkeyInfo) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "    └ sub %s", sk.Fingerprint)
+	if sk.Algorithm != "" {
+		b.WriteString(" " + pOut.dim("["+sk.Algorithm+"]"))
+	}
+	if sk.PostQuantum {
+		b.WriteString(" " + pOut.boldGreen("[PQ]"))
+	}
+	var caps []string
+	if sk.CanSign {
+		caps = append(caps, "sign")
+	}
+	if sk.CanEncrypt {
+		caps = append(caps, "encrypt")
+	}
+	if len(caps) > 0 {
+		b.WriteString(" " + pOut.dim("("+strings.Join(caps, ",")+")"))
+	}
+	if sk.Revoked {
+		b.WriteString(" " + pOut.boldRed("[REVOKED]"))
+	}
+	if sk.Expired {
+		b.WriteString(" " + pOut.boldYellow("[EXPIRED]"))
+	}
+	if sk.Expires != nil {
+		b.WriteString(" " + pOut.dim("(expires "+sk.Expires.Format("2006-01-02")+")"))
+	}
+	return b.String()
 }

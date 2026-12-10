@@ -53,7 +53,7 @@ Exit code `1` indicates an operational error (missing file, bad flags, HTTP/netw
 | `veripkg pin <name> <file> [flags]` | Verify first, then save the trusted entry to `veripkg.json`. |
 | `veripkg trust-key <file-or-https-url>` | Trust an OpenPGP public key (remote URLs require `--expect-fingerprint`). |
 | `veripkg untrust-key <fingerprint>` | Remove a trusted key by full fingerprint (`40`/`64` hex chars). |
-| `veripkg keys` | List trusted keys, UIDs, expiration, and revocation status. |
+| `veripkg keys` | List trusted keys and their subkeys (algorithm, sign/encrypt, expiry, revocation status) with UIDs. |
 | `veripkg version` | Print CLI version. |
 
 ### Quickstart
@@ -208,7 +208,7 @@ veripkg verify --json
 
 ```bash
 veripkg trust-key --expect-fingerprint <40-hex> https://example.com/key.asc
-veripkg keys                         # shows fingerprints, UIDs, expiry, [REVOKED]/[EXPIRED]
+veripkg keys                         # shows fingerprints, UIDs, expiry, [REVOKED]/[EXPIRED], and subkeys
 veripkg untrust-key <40-hex>         # removes a trusted key
 ```
 
