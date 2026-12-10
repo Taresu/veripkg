@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
-    <img alt="veripkg — Verify out-of-band downloads before running them" src="docs/assets/banner-dark.svg" width="100%">
+    <img alt="veripkg: verify out-of-band downloads before running them" src="docs/assets/banner-dark.svg" width="100%">
   </picture>
 </p>
 
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <strong>Verify out-of-band downloads (<code>install.sh</code>, bootstrap <code>.deb</code>/<code>.rpm</code>, tarballs) before running them — and know honestly what that check proves.</strong><br>
+  <strong>Verify out-of-band downloads (<code>install.sh</code>, bootstrap <code>.deb</code>/<code>.rpm</code>, tarballs) before running them, and know honestly what that check proves.</strong><br>
   Single static pure-Go binary (<code>CGO_ENABLED=0</code>, zero runtime dependencies, no <code>gpg</code> required).
 </p>
 
@@ -45,7 +45,7 @@
 | `UNVERIFIED` | No independent trusted source, failed/revoked/expired signature, weak algorithm, or `--min-tier` / `--crypto-policy` violation. | `2` |
 | *Operational error* | Nothing was verified: the check could not run (missing file, bad flags, HTTP/network failure, invalid fingerprint, unsupported key format). | `1` |
 
-The exit code answers one question — may you proceed? Both `VERIFIED` tiers exit `0`; the tier in the output (`tier` in `--json`) says which anchor was proven. Require a signature with `--min-tier signed` (implied by `--crypto-policy strict|pq`). Treat `1` like a refusal. TTY output is automatically color-styled (honoring `NO_COLOR` / `CLICOLOR_FORCE`); pipes and `--json` remain clean plain output.
+The exit code answers one question: may you proceed? Both `VERIFIED` tiers exit `0`; the tier in the output (`tier` in `--json`) says which anchor was proven. Require a signature with `--min-tier signed` (implied by `--crypto-policy strict|pq`). Treat `1` like a refusal. TTY output is automatically color-styled (honoring `NO_COLOR` / `CLICOLOR_FORCE`); pipes and `--json` remain clean plain output.
 
 ### Commands
 
@@ -91,7 +91,7 @@ The **[Live Verifier](https://veripkg.thales-salata.dev/)** runs the same pure-G
 <details>
 <summary><strong>1. Why it exists &amp; How it works</strong></summary>
 
-`apt`/`dnf` verify repository packages automatically via signed indexes, but manual fetches (`curl | bash`, bootstrap `.deb`/`.rpm`, release tarballs) bypass that protection. Meanwhile, pasting a SHA-256 hash from the same download page only catches corruption — anyone who swaps the binary can swap the hash. `veripkg` keeps the pure, I/O-free tier decision logic (`internal/verify`) isolated from `fetcher`, `hasher`, `sumsfile`, `pgp` (pure-Go `ProtonMail/go-crypto`), `keystore`, and `manifest`.
+`apt`/`dnf` verify repository packages automatically via signed indexes, but manual fetches (`curl | bash`, bootstrap `.deb`/`.rpm`, release tarballs) bypass that protection. Meanwhile, pasting a SHA-256 hash from the same download page only catches corruption, because anyone who swaps the binary can swap the hash. `veripkg` keeps the pure, I/O-free tier decision logic (`internal/verify`) isolated from `fetcher`, `hasher`, `sumsfile`, `pgp` (pure-Go `ProtonMail/go-crypto`), `keystore`, and `manifest`.
 
 <details>
 <summary>Deep dive: Why not verify the .deb/.rpm signature directly? (3 trust anchors)</summary>
@@ -112,7 +112,7 @@ Full details (including the ProtonVPN bootstrap `.deb` case): [docs/SECURITY.md]
 - **Explicit cryptographic strength:** `openpgp/v2` rejects RSA < 2048, DSA, ElGamal, `secp256k1`, and MD5/SHA-1/RIPEMD-160. Results always display `alg` (e.g. `ecdsa-p256 / sha256`, `rsa-4096 / sha512`, `mldsa65-ed25519 / sha256`), and `--crypto-policy strict|pq` refuses weaker classical keys without falling back to `--hash` and, unless `--min-tier pinned` is given explicitly, also refuses hash-only results.
 - **RFC 9580 v6 post-quantum ready:** verifies 64-hex v6 keys and signatures using `ML-DSA-65+Ed25519`, `ML-DSA-87+Ed448`, and `SLH-DSA` natively without system `gpg`.
 - **No OpenPGP v5 keys:** GnuPG 2.3+/2.4 writes Ed448/X448 keys in the non-standard LibrePGP v5 format, which `trust-key` refuses with an explicit error. Use a v6 Ed448 key, RSA ≥ 3072, or ECDSA P-384 instead.
-- **Refusals name the real cause:** weak digest, weak or revoked/expired (sub)key, expired signature, or unknown issuer — and never suggest running `trust-key`.
+- **Refusals name the real cause:** weak digest, weak or revoked/expired (sub)key, expired signature, or unknown issuer, and never suggest running `trust-key`.
 - **Scope in v0.x:** detached OpenPGP over `SHA256SUMS` + SHA-256 pins. Pair with `gh attestation verify` for Sigstore / GitHub Attestations.
 - **TOCTOU:** download and verify inside a private `0700` directory before running as root.
 
@@ -127,7 +127,7 @@ Full threat model: [docs/SECURITY.md](docs/SECURITY.md).
 
 - **Runtime:** none (static binary; no `gpg`, Python, or libc required).
 - **Build from source:** Go `1.26+`.
-- **Supported platforms:** Linux (`amd64`, `arm64`, `arm` v7 — glibc & musl) and macOS (`amd64`, `arm64`). Windows is out of scope.
+- **Supported platforms:** Linux (`amd64`, `arm64`, `arm` v7, glibc & musl) and macOS (`amd64`, `arm64`). Windows is out of scope.
 
 ```bash
 # Option A: Prebuilt release binary + SLSA build provenance verification
@@ -229,7 +229,7 @@ Importing a revocation certificate for an already-trusted key records the revoca
 <details>
 <summary><strong>4. Using veripkg with AI Coding Agents (2026 Reality Check)</strong></summary>
 
-**Do agent harnesses already protect installations?** No. Harnesses (`Claude Code`, `Codex`, `Cursor`, etc.) sandbox *execution* (`bubblewrap`/Seatbelt) and ask for prompt approvals — they do not enforce cryptographic provenance on out-of-band downloads. Empirically, in a 2026 pre-registered audit of 1,920 trials across two custom harnesses ("gated" and "autonomous") performing local source installs inside offline Docker containers ([arXiv:2609.07754](https://arxiv.org/abs/2609.07754)), assistants opened a provenance/safety signal in only **9/1,920 trials (0.5%)**, and per the abstract, **"no trial in any model ran a verification command"** — concluding that verification *"has to be built into the program that runs the assistant"*.
+**Do agent harnesses already protect installations?** No. Harnesses (`Claude Code`, `Codex`, `Cursor`, etc.) sandbox *execution* (`bubblewrap`/Seatbelt) and ask for prompt approvals, but they do not enforce cryptographic provenance on out-of-band downloads. Empirically, in a 2026 pre-registered audit of 1,920 trials across two custom harnesses ("gated" and "autonomous") performing local source installs inside offline Docker containers ([arXiv:2609.07754](https://arxiv.org/abs/2609.07754)), assistants opened a provenance/safety signal in only **9/1,920 trials (0.5%)**, and per the abstract, **"no trial in any model ran a verification command"**, concluding that verification *"has to be built into the program that runs the assistant"*.
 
 **How `veripkg` helps:** as a deterministic CLI policy gate (`--json`, `--min-tier signed`, `--key <40-hex-fpr>`, exit `0`/`2`) for out-of-band downloads.
 **Hard rule:** humans own `trust-key` / `--expect-fingerprint` out-of-band; agents must never trust newly fetched keys autonomously. Refusal reasons are written to be safe to show an agent: they state the cause and never instruct it to trust a key.
@@ -254,7 +254,7 @@ Full analysis & safe wrapper pattern: [docs/AI_AGENTS.md](docs/AI_AGENTS.md).
 <details>
 <summary><strong>5. Technical References &amp; Standards</strong></summary>
 
-- **Research & Meta-Analyses:** [Shan (2026) — arXiv:2609.07754](https://arxiv.org/abs/2609.07754) · [Spracklen et al. (USENIX Security '25)](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen) · [Ladisa et al. (IEEE S&P 2023)](https://doi.org/10.1109/SP46215.2023.10179304) · [Ohm et al. (DIMVA 2020)](https://doi.org/10.1007/978-3-030-52683-2_2) · [Thompson (CACM 1984)](https://doi.org/10.1145/358198.358210)
+- **Research & Meta-Analyses:** [Shan (2026), arXiv:2609.07754](https://arxiv.org/abs/2609.07754) · [Spracklen et al. (USENIX Security '25)](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen) · [Ladisa et al. (IEEE S&P 2023)](https://doi.org/10.1109/SP46215.2023.10179304) · [Ohm et al. (DIMVA 2020)](https://doi.org/10.1007/978-3-030-52683-2_2) · [Thompson (CACM 1984)](https://doi.org/10.1145/358198.358210)
 - **Specs & Frameworks:** [RFC 9580 (OpenPGP)](https://www.rfc-editor.org/rfc/rfc9580.html) · [FIPS 180-4 (SHA-256)](https://doi.org/10.6028/NIST.FIPS.180-4) · [SLSA](https://slsa.dev/) · [Sigstore](https://www.sigstore.dev/) · [NIST SP 800-161r1](https://doi.org/10.6028/NIST.SP.800-161r1) · [NIST SP 800-218 (SSDF)](https://doi.org/10.6028/NIST.SP.800-218) · [MITRE ATT&CK T1195](https://attack.mitre.org/techniques/T1195/)
 - **Government & Advisories:** [ENISA Threat Landscape](https://www.enisa.europa.eu/publications/threat-landscape-for-supply-chain-attacks) · [UK ICO (2024)](https://ico.org.uk/media/about-the-ico/documents/4029486/learning-from-the-mistakes-of-others-retrospective-review.pdf) · [NCSC NZ](https://www.ncsc.govt.nz/protect-your-organisation/supply-chain-cyber-security-in-safe-hands/)
 

@@ -25,7 +25,7 @@ not found, Go's bin dir isn't on `PATH`: `export PATH="$PATH:$(go env GOPATH)/bi
 trust tier. **Never emit a `VERIFIED` result unless the expected value came from a
 source independent of the download.** A hash from the same page as the file is
 `UNVERIFIED`. The tier-decision logic lives in `internal/verify` (pure, no I/O)
-and is the security core — every path that can print `VERIFIED` has a test. Any
+and is the security core: every path that can print `VERIFIED` has a test. Any
 change that could produce a passing tier without an independent anchor is a
 regression, even if tests pass.
 
@@ -35,7 +35,7 @@ Exit codes are contract: `0` verified, `2` unverified/refused, `1` operational.
 
 I/O-free decision logic (`internal/verify`) is separated from orchestration/I/O
 (`cmd/veripkg/verifyone.go`) and single-purpose units: `hasher`, `sumsfile`,
-`pgp` (pure-Go OpenPGP — do not add a system `gpg` dependency), `keystore`,
+`pgp` (pure-Go OpenPGP; do not add a system `gpg` dependency), `keystore`,
 `fetcher`, `manifest` (stdlib `encoding/json`, `veripkg.json`, no TOML).
 
 - **No silent tier downgrade**: failed `--sums`/`--sig` checks always exit `2`
@@ -51,14 +51,14 @@ I/O-free decision logic (`internal/verify`) is separated from orchestration/I/O
 - **Never mix in the same commit**:
   1. Structural refactor or rename
   2. Behavior change (`feat` / `fix`)
-  3. Dependency or lockfile updates (`go.mod`, `go.sum`, Actions SHAs — keep Dependabot PRs isolated)
+  3. Dependency or lockfile updates (`go.mod`, `go.sum`, Actions SHAs; keep Dependabot PRs isolated)
   4. Bulk formatting
 - **Docs move with the code**: any change to a component's behavior, output, flags, exit codes, supported algorithms/formats, site, build, test or release process updates `README.md` (and any affected `docs/*.md`, `site/` copy, and the `CHANGELOG.md` `[Unreleased]` section) **in the same commit**. Before finishing a task, re-read the README sections touching what you changed; a feature or fix whose README is stale is not done.
 - **Safe agent Git hygiene**:
   - Never run `git add -A` or `git add .` blindly; inspect `git status` and `git diff` and stage explicit file paths.
   - Never run `git commit --amend` or `git push --force` unless explicitly requested (preserves immutable checkpoints and provenance).
   - Use `git worktree` when multiple agents work on the repo concurrently so uncommitted edits never bleed across commits.
-  - Out-of-scope issues discovered while working go in a separate commit or are reported at the end — never folded into an unrelated commit.
+  - Out-of-scope issues discovered while working go in a separate commit or are reported at the end, never folded into an unrelated commit.
 - **Strict [SemVer 2.0.0](https://semver.org/)**:
   - `fix:`, `perf:`, `docs:`, `chore:`, `ci:` → `PATCH` (`0.x.Z`)
   - `feat:` → `MINOR` (`0.Y.0`)

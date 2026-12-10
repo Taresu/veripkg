@@ -79,19 +79,19 @@ cat /tmp/veripkg-sandbox/clean/README-TRY.txt
 
 ## Scenario Catalog (43 Scenarios)
 
-### Group A — Trust Tiers & Core Invariant
+### Group A: Trust Tiers & Core Invariant
 
 | ID | What is tested | Security Invariant / Threat | Exit | Reqs |
 |---|---|---|---|---|
 | `A1` | `VERIFIED (signed)` happy path (RSA-3072 + SHA-256) | Signed sums match artifact and report `rsa-3072 / sha256` | `0` | `gpg` |
-| `A2` | `VERIFIED (pinned hash)` happy path (`--hash`) | Explicit pinned digest matches local artifact | `0` | — |
-| `A3` | Refusal with no trusted source (`verify <file>`) | Rejects unanchored verification attempts | `2` | — |
-| `A4` | `--min-tier signed` with `--hash` only | Enforces cryptographic signature policy over hash pins | `2` | — |
+| `A2` | `VERIFIED (pinned hash)` happy path (`--hash`) | Explicit pinned digest matches local artifact | `0` | none |
+| `A3` | Refusal with no trusted source (`verify <file>`) | Rejects unanchored verification attempts | `2` | none |
+| `A4` | `--min-tier signed` with `--hash` only | Enforces cryptographic signature policy over hash pins | `2` | none |
 | `A5` | `--min-tier signed` with valid signed sums | Accepts explicit independent OpenPGP anchor | `0` | `gpg` |
-| `A6` | `--sums` without `--sig` | Rejects unsigned checksum lists | `2` | — |
+| `A6` | `--sums` without `--sig` | Rejects unsigned checksum lists | `2` | none |
 | `A7` | Custom `--name` lookup in `SHA256SUMS` | Matches renamed downloads; refuses missing entry aliases | `0` / `2` | `gpg` |
 
-### Group B — Tampering, Downgrade & Attack Resistance
+### Group B: Tampering, Downgrade & Attack Resistance
 
 | ID | What is tested | Security Invariant / Threat | Exit | Reqs |
 |---|---|---|---|---|
@@ -101,11 +101,11 @@ cat /tmp/veripkg-sandbox/clean/README-TRY.txt
 | `B4` | Broken `--sig` + matching `--hash` on CLI | **No silent downgrade** from signed failure to hash pin | `2` | `gpg` |
 | `B5` | Signed `veripkg.json` entry whose `.asc` later breaks | **No silent downgrade** during manifest re-check | `2` | `gpg` |
 | `B6` | Valid signed sums + mismatched `--hash` | Rejects conflicting trust inputs | `2` | `gpg` |
-| `B7` | Wrong pinned `--hash` | Detects hash mismatch | `2` | — |
+| `B7` | Wrong pinned `--hash` | Detects hash mismatch | `2` | none |
 | `B8` | Valid signature by an untrusted key | Rejects Trust-On-First-Use (TOFU) | `2` | `gpg` |
 | `B9` | Signed by trusted key A while `--key` requires B | Prevents trusted-key substitution | `2` | `gpg` |
 
-### Group C — Cryptographic Algorithms & `--crypto-policy` (Real GnuPG)
+### Group C: Cryptographic Algorithms & `--crypto-policy` (Real GnuPG)
 
 | ID | What is tested | Security Invariant / Threat | Exit | Reqs |
 |---|---|---|---|---|
@@ -118,39 +118,39 @@ cat /tmp/veripkg-sandbox/clean/README-TRY.txt
 | `C7` | RSA-3072 + SHA-256 (`standard` / `strict` / `pq`) | Passes `standard` and `strict` cleanly; refused by `pq` | `0` / `2` | `gpg` |
 | `C8` | ECDSA P-384 + SHA-384 (`standard` / `strict` / `pq`) | Passes `standard` and `strict` cleanly; refused by `pq` | `0` / `2` | `gpg` |
 
-### Group D — Key Lifecycle & Keystore Safety
+### Group D: Key Lifecycle & Keystore Safety
 
 | ID | What is tested | Security Invariant / Threat | Exit | Reqs |
 |---|---|---|---|---|
 | `D1` | `trust-key --expect-fingerprint` + `keys` | Enforces exact fingerprint and displays `[alg]` | `0` | `gpg` |
 | `D2` | `trust-key --expect-fingerprint <wrong>` | Fails (`exit 1`) and leaves keystore untouched | `1` | `gpg` |
-| `D3` | Remote HTTPS `trust-key` without `--expect-fingerprint` | Blocks blind network key injection | `1` | — |
+| `D3` | Remote HTTPS `trust-key` without `--expect-fingerprint` | Blocks blind network key injection | `1` | none |
 | `D4` | Multi-key bundle without/with `--allow-multi` | Prevents stealth extra keys in keyrings | `1` / `0` | `gpg` |
 | `D5` | `untrust-key` short ID refusal + full fingerprint removal | Rejects ambiguous 8-char IDs; revokes future trust | `1` / `0` / `2` | `gpg` |
 | `D6` | Real `gpg --gen-revoke` certificate import + `keys` + `verify` | Refuses brand-new revoked keys; records revocations and blocks use | `1` / `0` / `2` | `gpg` |
 | `D7` | Expired key rejection + expiry after trusting | Refuses trusting expired keys; flags `[EXPIRED]` and refuses verify | `1` / `0` / `2` | `gpg` |
 
-### Group E — Manifest Workflow & Path Safety
+### Group E: Manifest Workflow & Path Safety
 
 | ID | What is tested | Security Invariant / Threat | Exit | Reqs |
 |---|---|---|---|---|
-| `E1` | `pin` with mismatched hash | Never writes untrusted entries to `veripkg.json` | `2` | — |
-| `E2` | `pin --hash` + bare `verify --manifest` | Idempotent re-verification of pinned manifests | `0` | — |
+| `E1` | `pin` with mismatched hash | Never writes untrusted entries to `veripkg.json` | `2` | none |
+| `E2` | `pin --hash` + bare `verify --manifest` | Idempotent re-verification of pinned manifests | `0` | none |
 | `E3` | `pin --crypto-policy strict` persistence | Stores and enforces strict policy on later `verify` | `0` | `gpg` |
-| `E4` | Manifest re-check after artifact tampering | Detects post-pin modification | `2` | — |
-| `E5` | Manifest `../` traversal and `/etc/passwd` absolute path | Blocks arbitrary filesystem read outside manifest dir | `1` | — |
-| `E6` | Bare `verify` on missing or empty manifest | Fails explicitly with operational error | `1` | — |
+| `E4` | Manifest re-check after artifact tampering | Detects post-pin modification | `2` | none |
+| `E5` | Manifest `../` traversal and `/etc/passwd` absolute path | Blocks arbitrary filesystem read outside manifest dir | `1` | none |
+| `E6` | Bare `verify` on missing or empty manifest | Fails explicitly with operational error | `1` | none |
 
-### Group F — CLI Contract, Output Modes & Operational Errors
+### Group F: CLI Contract, Output Modes & Operational Errors
 
 | ID | What is tested | Security Invariant / Threat | Exit | Reqs |
 |---|---|---|---|---|
 | `F1` | Interspersed flags (positional args before flags) | Ensures Quickstart commands never fail flag parsing | `0` | `gpg` |
 | `F2` | `--json` structured schema check | Validates `tier`, `ok`, hashes, key, algorithms, advisory | `0` | `gpg` |
-| `F3` | `NO_COLOR=1` output cleanliness | Emits zero ANSI escape sequences | `0` | — |
-| `F4` | Operational error exit codes (`exit 1`) | Missing file, remote artifact, short `--key`, bad flags, `http://` without `--allow-http` | `1` | — |
+| `F3` | `NO_COLOR=1` output cleanliness | Emits zero ANSI escape sequences | `0` | none |
+| `F4` | Operational error exit codes (`exit 1`) | Missing file, remote artifact, short `--key`, bad flags, `http://` without `--allow-http` | `1` | none |
 
-### Group G & Group H — Worker Security & Pure-Go Test Suite
+### Group G & Group H: Worker Security & Pure-Go Test Suite
 
 | ID | What is tested | Coverage Notes | Exit | Reqs |
 |---|---|---|---|---|

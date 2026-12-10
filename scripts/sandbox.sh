@@ -606,7 +606,7 @@ EOF
 
   cat > "$pdir/attacker/install.sh" <<'EOF'
 #!/usr/bin/env bash
-echo "[ATTACKER] Malicious script executed — gate failed!"
+echo "[ATTACKER] Malicious script executed: gate failed!"
 EOF
   chmod +x "$pdir/attacker/install.sh"
   local atk_hash; atk_hash=$(sha256_of "$pdir/attacker/install.sh")

@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>veripkg — Honest cryptographic verification for out-of-band downloads</title>
+  <title>veripkg: honest cryptographic verification for out-of-band downloads</title>
   <meta name="description" content="Single static Go binary that verifies manual downloads (install scripts, bootstrap .deb/.rpm, tarballs) against independent trust anchors and prints honest trust tiers.">
-  <meta property="og:title" content="veripkg — Honest verification for out-of-band downloads">
+  <meta property="og:title" content="veripkg: honest verification for out-of-band downloads">
   <meta property="og:description" content="Verify curl | bash installers, bootstrap packages, and release tarballs with pure-Go OpenPGP and zero silent tier downgrades.">
   <meta property="og:type" content="website">
   <link rel="canonical" href="https://veripkg.thales-salata.dev/">
@@ -232,19 +232,19 @@
               <tr>
                 <td><span class="tier-tag tag-refused">UNVERIFIED</span></td>
                 <td>Missing independent anchor, failed/revoked/expired signature, or <code>--min-tier</code> policy violation.</td>
-                <td>Refusal — never prints a passing badge and never falls back to a pinned hash on signature failure.</td>
+                <td>Refusal. Never prints a passing badge and never falls back to a pinned hash on signature failure.</td>
                 <td><code>2</code></td>
               </tr>
               <tr>
                 <td><span class="tier-tag tag-error">Operational error</span></td>
                 <td>Nothing was verified: the check could not run (bad flag or fingerprint, unreadable file, network or fetch failure).</td>
-                <td>Not a verdict — treat it like a refusal and do not run the file.</td>
+                <td>Not a verdict. Treat it like a refusal and do not run the file.</td>
                 <td><code>1</code></td>
               </tr>
             </tbody>
           </table>
           <p class="table-note">
-            The exit code answers one question — may you proceed? Both <code>VERIFIED</code> tiers exit <code>0</code>;
+            The exit code answers one question: may you proceed? Both <code>VERIFIED</code> tiers exit <code>0</code>;
             the tier in the output (or <code>tier</code> in <code>--json</code>) says which anchor was proven. Require a
             signature with <code>--min-tier signed</code> (implied by <code>--crypto-policy strict|pq</code>).
           </p>
@@ -264,7 +264,7 @@
             <ul>
               <li><strong>No silent downgrade:</strong> failed <code>--sums</code>/<code>--sig</code> exits <code>2</code> even when <code>--hash</code> or a manifest hash exists.</li>
               <li><strong>Algorithm transparency &amp; policy:</strong> rejects RSA &lt; 2048, DSA, ElGamal, <code>secp256k1</code>, and MD5/SHA-1/RIPEMD-160; reports signing <code>alg</code> + digest and enforces <code>--crypto-policy standard|strict|pq</code>. <code>strict</code> and <code>pq</code> also refuse hash-only results unless <code>--min-tier pinned</code> is given explicitly.</li>
-              <li><strong>Refusals name the real cause:</strong> weak digest, weak or revoked/expired (sub)key, expired signature, or unknown issuer — and never tell an agent to run <code>trust-key</code>.</li>
+              <li><strong>Refusals name the real cause:</strong> weak digest, weak or revoked/expired (sub)key, expired signature, or unknown issuer, and never tell an agent to run <code>trust-key</code>.</li>
               <li><strong>Post-quantum OpenPGP (RFC 9580 v6):</strong> natively verifies 64-hex v6 keys and signatures using <code>ML-DSA-65+Ed25519</code>, <code>ML-DSA-87+Ed448</code>, and <code>SLH-DSA</code>. GnuPG's non-standard v5 Ed448/X448 keys are refused with an explicit error; use v6 Ed448, RSA ≥ 3072, or P-384.</li>
               <li><strong>Full fingerprints &amp; explicit trust:</strong> remote <code>trust-key</code> URLs require <code>--expect-fingerprint</code> (40/64 hex chars); plain HTTP and HTTPS downgrades are blocked.</li>
             </ul>
@@ -278,7 +278,7 @@
         <h2 class="section-heading">Install and verify veripkg itself</h2>
         <p class="section-intro">
           Every release ships static <code>CGO_ENABLED=0</code> binaries for Linux (<code>amd64</code>, <code>arm64</code>,
-          <code>arm</code> v7 — glibc and musl) and macOS (<code>amd64</code>, <code>arm64</code>) backed by
+          <code>arm</code> v7, glibc and musl) and macOS (<code>amd64</code>, <code>arm64</code>) backed by
           GitHub Artifact Attestations (SLSA build provenance).
         </p>
 
@@ -504,7 +504,7 @@ veripkg verify --json</code></pre>
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>veripkg — MIT License</span>
+      <span>veripkg, MIT License</span>
       <span>
         <a href="https://github.com/Taresu/veripkg/releases" rel="noopener noreferrer">Releases</a> ·
         <a href="https://github.com/Taresu/veripkg/security/advisories/new" rel="noopener noreferrer">Report vulnerability</a> ·

@@ -5,7 +5,7 @@
 | Version | Supported |
 |---|---|
 | `0.4.x` | Yes |
-| `<= 0.3.0` | No — upgrade to `0.4.x` |
+| `<= 0.3.0` | No, upgrade to `0.4.x` or later |
 
 ## Reporting a Vulnerability
 

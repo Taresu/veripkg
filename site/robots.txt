@@ -1,4 +1,4 @@
-# robots.txt — veripkg
+# robots.txt for veripkg
 # https://veripkg.thales-salata.dev/
 
 # Search and AI answers that cite this site are welcome; model training is not.

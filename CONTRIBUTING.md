@@ -2,7 +2,7 @@
 
 Thanks for helping improve veripkg. This is a security tool, so the bar is
 "correct and honest" over "clever." Contributions from humans and AI agents are
-both welcome — see `AGENTS.md` for agent-specific notes.
+both welcome; see `AGENTS.md` for agent-specific notes.
 
 ## Development workflow
 
@@ -37,14 +37,14 @@ Exit codes are part of the public contract: `0` verified, `2` unverified/refused
 ## Commits
 
 - Use **Conventional Commits**: `feat:`, `fix:`, `docs:`, `test:`, `chore:`,
-  `refactor:`, `ci:` — optionally scoped, e.g. `feat(cli):`, `test(pgp):`.
+  `refactor:`, `ci:`, optionally scoped, e.g. `feat(cli):`, `test(pgp):`.
 - Keep commits **atomic**: one self-contained logical change each, and every
   commit should build on its own.
 - **Releases & Changelog**: every `vX.Y.Z` tag follows [SemVer 2.0.0](https://semver.org/) and must add synthesized notes under `## [vX.Y.Z] - YYYY-MM-DD` in [`CHANGELOG.md`](CHANGELOG.md) before tagging (`scripts/release-notes.sh` feeds the GitHub Release body automatically).
 
 ## Dependencies
 
-Keep the dependency/supply-chain surface small — this is a security tool. In
+Keep the dependency/supply-chain surface small: this is a security tool. In
 particular, PGP verification is intentionally pure-Go (ProtonMail
 `go-crypto/openpgp`); do not reintroduce a runtime dependency on system `gpg`.
 

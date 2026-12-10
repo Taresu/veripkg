@@ -20,7 +20,7 @@ proven:
 |---|---|---|---|
 | `VERIFIED (signed)` | File's SHA-256 matched a `SHA256SUMS` whose OpenPGP detached signature verified against an explicitly trusted key. | `0` | Corruption **and** tampering (authenticity + integrity). |
 | `VERIFIED (pinned hash)` | File matched a 64-hex SHA-256 digest recorded earlier. | `0` | Corruption; tampering **only** if the pinned hash came from an independent source. |
-| `UNVERIFIED` | No independent anchor, invalid/missing signature, revoked/expired key, or `--min-tier` violation. | `2` | Refusal — `veripkg` never pretends otherwise. |
+| `UNVERIFIED` | No independent anchor, invalid/missing signature, revoked/expired key, or `--min-tier` violation. | `2` | Refusal; `veripkg` never pretends otherwise. |
 
 Operational failures (missing local file, bad CLI flags, malformed `SHA256SUMS`,
 network timeout, invalid fingerprint format) return exit code `1`.
@@ -71,14 +71,14 @@ in isolation.
 
 In Debian/APT ecosystems, three differently-keyed mechanisms exist:
 
-1. **Repository signature (`InRelease` / `Release.gpg`, repo key)** — Verified
+1. **Repository signature (`InRelease` / `Release.gpg`, repo key)**: verified
    automatically by `apt`/`dnf` on every package install, transitively covering
    every package hash in the repo index. `veripkg` does **not** duplicate this.
-2. **Inline package signature (`dpkg-sig --verify`, package key)** — Legacy
+2. **Inline package signature (`dpkg-sig --verify`, package key)**: legacy
    mechanism embedded inside `.deb` files, often signed by a completely
    different key than the repository. `veripkg` does **not** use this.
-3. **Detached signature over checksums (`SHA256SUMS` + `.asc`/`.sig`)** —
-   What `veripkg`'s `VERIFIED (signed)` tier verifies.
+3. **Detached signature over checksums (`SHA256SUMS` + `.asc`/`.sig`)**:
+   what `veripkg`'s `VERIFIED (signed)` tier verifies.
 
 ### Concrete Case: ProtonVPN Bootstrap `.deb`
 
@@ -86,7 +86,7 @@ ProtonVPN's Linux documentation explicitly warns users not to run
 `dpkg-sig --verify` against the bootstrap `.deb` because its release process
 uses separate keys for the bootstrap package and the apt repository. Since
 ProtonVPN publishes only a bare SHA-256 hash for that bootstrap `.deb` (and no
-signed `SHA256SUMS`), `VERIFIED (pinned hash)` is the appropriate option —
+signed `SHA256SUMS`), `VERIFIED (pinned hash)` is the appropriate option,
 ideally sourcing the hash independently of the download page. Once installed,
 `apt` verifies all subsequent updates via the repository signature (#1).
 

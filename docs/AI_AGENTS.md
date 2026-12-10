@@ -31,14 +31,14 @@ Empirical security research confirms the gap:
      outcome was opening a provenance signal). In a smaller descriptive frontier
      supplement (outside the pre-registered arms), more expensive frontier
      models did not outperform cheaper ones.
-   - Conclusion from the paper: publishing provenance metadata is not enough —
+   - Conclusion from the paper: publishing provenance metadata is not enough:
      **verification "has to be built into the program that runs the assistant"**,
      not left to model discretion.
 
 2. **Package hallucinations and slopsquatting**
    - In *We Have a Package for You!* ([USENIX Security '25](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen), Spracklen et al.),
      across **576,000 generated code samples**, **5.2%** of packages suggested by
-     commercial LLMs and **21.7%** from open-source LLMs did not exist — enabling
+     commercial LLMs and **21.7%** from open-source LLMs did not exist, enabling
      **slopsquatting**, where attackers pre-register repeatedly hallucinated
      package names.
 
@@ -48,7 +48,7 @@ Empirical security research confirms the gap:
    - Because installing host tools (`apt`, `dpkg`, `/usr/local/bin`) often
      requires leaving the sandbox, developers frequently click "Approve" on
      `curl | bash` or `wget && sudo dpkg -i` out of fatigue. HTTPS only verifies
-     transport to the URL the agent chose — not that the binary is authentic.
+     transport to the URL the agent chose, not that the binary is authentic.
 
 ---
 
@@ -120,9 +120,9 @@ if veripkg verify --json --min-tier signed \
      --sums https://releases.example.com/SHA256SUMS \
      --sig  https://releases.example.com/SHA256SUMS.asc \
      "$workdir/tool.tar.gz"; then
-  echo "Verified — safe to proceed"
+  echo "Verified: safe to proceed"
 else
-  echo "Refused (exit $?) — aborting installation" >&2
+  echo "Refused (exit $?): aborting installation" >&2
   exit 1
 fi
 ```

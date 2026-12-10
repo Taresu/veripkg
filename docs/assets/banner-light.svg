@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="title desc">
-  <title id="title">veripkg — Honest cryptographic verification for out-of-band downloads</title>
+  <title id="title">veripkg: honest cryptographic verification for out-of-band downloads</title>
   <desc id="desc">veripkg vector hero banner with cryptographic shield emblem and trust tiers overview (light theme)</desc>
   <defs>
     <linearGradient id="bg-light" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -48,7 +48,7 @@
     <text x="202" y="164" fill="#0f172a" font-size="70" font-weight="800" letter-spacing="-2.5">veripkg</text>
 
     <text x="204" y="206" fill="#334155" font-size="18.5" font-weight="500">Verify out-of-band downloads before running them.</text>
-    <text x="204" y="233" fill="#64748b" font-size="16" font-weight="400">Honest cryptographic trust tiers — no false green checkmarks.</text>
+    <text x="204" y="233" fill="#64748b" font-size="16" font-weight="400">Honest cryptographic trust tiers, no false green checkmarks.</text>
   </g>
 
   <!-- Right mini CLI trust-tier receipt card -->
