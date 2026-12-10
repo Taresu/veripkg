@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"strings"
@@ -361,5 +362,90 @@ func TestInterspersedFlagsOrder(t *testing.T) {
 	code, _, errs = runCLI("keys", "--config", f.config)
 	if code != exitVerified {
 		t.Fatalf("keys failed: code=%d err=%s", code, errs)
+	}
+}
+
+func TestDiagnosticsForWeakHashAndUntrustedIssuer(t *testing.T) {
+	// MD5 digest with trusted RSA-3072 key must report weak algorithm and NOT suggest trust-key.
+	rsaCfg := &packet.Config{Algorithm: packet.PubKeyAlgoRSA, RSABits: 3072, DefaultHash: crypto.SHA256}
+	dir := t.TempDir()
+	cfgDir := t.TempDir()
+	artifact := filepath.Join(dir, "app.deb")
+	if err := os.WriteFile(artifact, []byte("payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, err := hasher.SHA256File(artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sumsPath := filepath.Join(dir, "SHA256SUMS")
+	sumsText := h + "  app.deb\n"
+	if err := os.WriteFile(sumsPath, []byte(sumsText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	e, err := openpgp.NewEntity("Signer", "", "signer@example.com", rsaCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pubBuf bytes.Buffer
+	if err := e.Serialize(&pubBuf); err != nil {
+		t.Fatal(err)
+	}
+	keyPath := filepath.Join(dir, "key.pub")
+	if err := os.WriteFile(keyPath, pubBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := runCLI("trust-key", "--config", cfgDir, keyPath); code != exitVerified {
+		t.Fatalf("trust-key failed: code=%d err=%s", code, errs)
+	}
+
+	// go-crypto cannot sign with MD5, so hand-build a v4 signature packet that
+	// names MD5 (hash id 1) and the trusted key as issuer.
+	md5Body := []byte{4, 0, 1, 1, 0, 0, 0, 10, 9, 16}
+	var idBytes [8]byte
+	binary.BigEndian.PutUint64(idBytes[:], e.PrimaryKey.KeyId)
+	md5Body = append(md5Body, idBytes[:]...)
+	md5Body = append(md5Body, 0, 0, 0, 8, 0x80)
+	var md5Buf bytes.Buffer
+	md5Buf.Write(append([]byte{0x88, byte(len(md5Body))}, md5Body...))
+	md5SigPath := filepath.Join(dir, "SHA256SUMS.md5.sig")
+	if err := os.WriteFile(md5SigPath, md5Buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, _ := runCLI("verify", "--json", "--config", cfgDir, "--sums", sumsPath, "--sig", md5SigPath, artifact)
+	if code != exitRefused || !strings.Contains(out, "weak algorithm") || strings.Contains(out, "trust-key") {
+		t.Fatalf("MD5 verify expected weak algorithm without trust-key hint, got code=%d out=%s", code, out)
+	}
+
+	// Untrusted issuer must refuse cleanly without inviting agents to run trust-key.
+	untrustedSig := filepath.Join(dir, "SHA256SUMS.valid.sig")
+	var validSigBuf bytes.Buffer
+	if err := openpgp.ArmoredDetachSign(&validSigBuf, []*openpgp.Entity{e}, strings.NewReader(sumsText), &openpgp.SignParams{Config: rsaCfg}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(untrustedSig, validSigBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	otherEntity, err := openpgp.NewEntity("Other", "", "other@example.com", rsaCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var otherBuf bytes.Buffer
+	if err := otherEntity.Serialize(&otherBuf); err != nil {
+		t.Fatal(err)
+	}
+	otherKeyPath := filepath.Join(dir, "other.pub")
+	if err := os.WriteFile(otherKeyPath, otherBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	otherCfg := t.TempDir()
+	if code, _, errs := runCLI("trust-key", "--config", otherCfg, otherKeyPath); code != exitVerified {
+		t.Fatalf("trust-key other failed: code=%d err=%s", code, errs)
+	}
+	code, out, _ = runCLI("verify", "--json", "--config", otherCfg, "--sums", sumsPath, "--sig", untrustedSig, artifact)
+	if code != exitRefused || strings.Contains(out, "trust-key") {
+		t.Fatalf("untrusted issuer expected exit 2 without trust-key hint, got code=%d out=%s", code, out)
 	}
 }

@@ -121,14 +121,14 @@ func attemptSigned(ctx context.Context, in verifyInput, path, name, actual strin
 	base := verify.Result{File: path, ActualHash: actual}
 	if len(keyring) == 0 {
 		base.Tier = verify.TierUnverified
-		base.Reason = "no trusted keys; import the signer's key with 'veripkg trust-key <keyfile>'"
+		base.Reason = "no trusted keys in keystore"
 		return base, nil
 	}
 
 	sigInfo, err := pgp.VerifyDetachedInfo(keyring, sumsData, sigData)
 	if err != nil {
 		base.Tier = verify.TierUnverified
-		base.Reason = classifySignatureError(err)
+		base.Reason = pgp.ClassifyVerifyError(err)
 		return base, nil
 	}
 	primaryAlg := ""
@@ -156,21 +156,4 @@ func attemptSigned(ctx context.Context, in verifyInput, path, name, actual strin
 	r.HashAlgorithm = sigInfo.HashAlgorithm
 	r.PostQuantum = sigInfo.PostQuantum
 	return verify.EnforceCryptoPolicy(r, in.cryptoPolicy), nil
-}
-
-func classifySignatureError(err error) string {
-	switch {
-	case pgp.IsKeyRevoked(err):
-		return "signing key has been REVOKED — do not trust this file"
-	case pgp.IsKeyExpired(err):
-		return "signing key has expired"
-	case pgp.IsSignatureExpired(err):
-		return "sums signature has expired"
-	case pgp.IsWeakAlgorithm(err):
-		return fmt.Sprintf("sums signature uses a rejected weak algorithm (%v)", err)
-	case pgp.IsUnknownIssuer(err):
-		return "sums signature did not verify against any trusted key; import the signer's key with 'veripkg trust-key <keyfile>' if you trust it"
-	default:
-		return fmt.Sprintf("sums signature verification failed: %v", err)
-	}
 }

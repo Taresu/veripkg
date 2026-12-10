@@ -85,27 +85,32 @@ func VerifyDetachedInfo(keyring Keyring, signed, sig []byte) (SignatureInfo, err
 		return SignatureInfo{}, fmt.Errorf("no trusted keys provided")
 	}
 
-	var sigReader io.Reader = bytes.NewReader(sig)
+	var rawSig []byte
 	if isArmoredSignature(sig) {
 		block, err := armor.Decode(bytes.NewReader(sig))
 		if err != nil {
-			return SignatureInfo{}, fmt.Errorf("signature verification failed: %w", err)
+			return SignatureInfo{}, fmt.Errorf("malformed armored signature: %w", err)
 		}
 		if block.Type != openpgp.SignatureType {
-			return SignatureInfo{}, fmt.Errorf("signature verification failed: expected %s block, got %s", openpgp.SignatureType, block.Type)
+			return SignatureInfo{}, fmt.Errorf("expected %s block, got %s", openpgp.SignatureType, block.Type)
 		}
-		sigReader = block.Body
+		rawSig, err = io.ReadAll(block.Body)
+		if err != nil {
+			return SignatureInfo{}, fmt.Errorf("reading armored signature: %w", err)
+		}
+	} else {
+		rawSig = sig
 	}
 
-	md, err := openpgp.VerifyDetachedSignatureReader(keyring, bytes.NewReader(signed), sigReader, nil)
+	md, err := openpgp.VerifyDetachedSignatureReader(keyring, bytes.NewReader(signed), bytes.NewReader(rawSig), nil)
 	if err != nil {
-		return SignatureInfo{}, fmt.Errorf("signature verification failed: %w", err)
+		return SignatureInfo{}, diagnoseDetachedError(keyring, rawSig, err)
 	}
 	if _, err := io.Copy(io.Discard, md.UnverifiedBody); err != nil {
-		return SignatureInfo{}, fmt.Errorf("signature verification failed: %w", err)
+		return SignatureInfo{}, diagnoseDetachedError(keyring, rawSig, err)
 	}
 	if md.SignatureError != nil {
-		return SignatureInfo{}, fmt.Errorf("signature verification failed: %w", md.SignatureError)
+		return SignatureInfo{}, diagnoseDetachedError(keyring, rawSig, md.SignatureError)
 	}
 	if md.SignedBy == nil || md.SignedBy.Entity == nil || md.SignedBy.Entity.PrimaryKey == nil || md.SignedBy.PublicKey == nil || md.Signature == nil {
 		return SignatureInfo{}, fmt.Errorf("signature valid but signer key is unknown")
@@ -115,11 +120,11 @@ func VerifyDetachedInfo(keyring Keyring, signed, sig []byte) (SignatureInfo, err
 	// at now so keys that were revoked or expired after signing are refused.
 	now := time.Now()
 	if _, err := md.SignedBy.Entity.VerifyPrimaryKey(now, nil); err != nil {
-		return SignatureInfo{}, fmt.Errorf("signature verification failed: %w", err)
+		return SignatureInfo{}, err
 	}
 	if !md.SignedBy.IsPrimary() {
 		if err := verifySubkeyValidAt(md.SignedBy.Entity, md.SignedBy.PublicKey.Fingerprint, now); err != nil {
-			return SignatureInfo{}, fmt.Errorf("signature verification failed: %w", err)
+			return SignatureInfo{}, err
 		}
 	}
 
@@ -138,11 +143,199 @@ func VerifyDetachedInfo(keyring Keyring, signed, sig []byte) (SignatureInfo, err
 func verifySubkeyValidAt(entity *openpgp.Entity, fpr []byte, now time.Time) error {
 	for i := range entity.Subkeys {
 		if bytes.Equal(entity.Subkeys[i].PublicKey.Fingerprint, fpr) {
-			_, err := entity.Subkeys[i].Verify(now, nil)
-			return err
+			if _, err := entity.Subkeys[i].Verify(now, nil); err != nil {
+				return err
+			}
+			return nil
 		}
 	}
 	return fmt.Errorf("signing subkey %s not found on entity", Fingerprint(fpr))
+}
+
+// diagnoseDetachedError inspects raw detached signature packets and trusted
+// entities when openpgp/v2 rejects a signature so weak message hashes, weak
+// primary/signing subkeys, and revoked/expired subkeys surface specific errors
+// instead of generic ErrUnknownIssuer or "no valid signing or verifying key found".
+func diagnoseDetachedError(keyring Keyring, rawSig []byte, origErr error) error {
+	if IsKeyRevoked(origErr) || IsKeyExpired(origErr) || IsSignatureExpired(origErr) || IsWeakAlgorithm(origErr) {
+		return origErr
+	}
+
+	// Read packets opaquely: go-crypto refuses to parse signatures whose hash
+	// algorithm it does not implement (MD5, RIPEMD-160), silently dropping them
+	// and turning the failure into ErrUnknownIssuer. Inspect the raw hash id
+	// first so those surface as weak-algorithm refusals.
+	var sigPkts []*packet.Signature
+	or := packet.NewOpaqueReader(bytes.NewReader(rawSig))
+	for {
+		op, err := or.Next()
+		if err != nil {
+			break
+		}
+		if op.Tag != packetTagSignature {
+			continue
+		}
+		if name, weak := rawSignatureWeakHash(op.Contents); weak {
+			return pgperrors.WeakAlgorithmError("insecure message hash algorithm: " + name)
+		}
+		p, err := op.Parse()
+		if err != nil {
+			continue
+		}
+		if sig, ok := p.(*packet.Signature); ok {
+			sigPkts = append(sigPkts, sig)
+		}
+	}
+	if len(sigPkts) == 0 {
+		return origErr
+	}
+
+	var nilCfg *packet.Config
+	now := time.Now()
+	for _, sig := range sigPkts {
+		if nilCfg.RejectMessageHashAlgorithm(sig.Hash) {
+			return pgperrors.WeakAlgorithmError("insecure message hash algorithm: " + HashName(sig.Hash))
+		}
+	}
+
+	for _, sig := range sigPkts {
+		for _, entity := range keyring {
+			if entity == nil || entity.PrimaryKey == nil {
+				continue
+			}
+			if matchesSignatureIssuer(entity.PrimaryKey, sig) {
+				if err := checkPublicKeyStrength(entity.PrimaryKey); err != nil {
+					return err
+				}
+				if _, err := entity.VerifyPrimaryKey(now, nil); err != nil {
+					if IsKeyRevoked(err) || IsKeyExpired(err) || IsWeakAlgorithm(err) {
+						return err
+					}
+				}
+			}
+			for i := range entity.Subkeys {
+				sk := &entity.Subkeys[i]
+				if sk.PublicKey == nil || !matchesSignatureIssuer(sk.PublicKey, sig) {
+					continue
+				}
+				if err := checkPublicKeyStrength(entity.PrimaryKey); err != nil {
+					return err
+				}
+				if _, err := entity.VerifyPrimaryKey(now, nil); err != nil {
+					if IsKeyRevoked(err) || IsKeyExpired(err) || IsWeakAlgorithm(err) {
+						return err
+					}
+				}
+				if err := checkPublicKeyStrength(sk.PublicKey); err != nil {
+					return pgperrors.WeakAlgorithmError("signing subkey: " + err.Error())
+				}
+				if _, err := sk.Verify(now, nil); err != nil {
+					if IsKeyRevoked(err) {
+						return fmt.Errorf("signing subkey %w", pgperrors.ErrKeyRevoked)
+					}
+					if IsKeyExpired(err) {
+						return fmt.Errorf("signing subkey %w", pgperrors.ErrKeyExpired)
+					}
+					if IsWeakAlgorithm(err) {
+						return err
+					}
+				}
+				if sk.Revoked(nil, now) {
+					return fmt.Errorf("signing subkey %w", pgperrors.ErrKeyRevoked)
+				}
+			}
+		}
+	}
+	return origErr
+}
+
+// packetTagSignature is the OpenPGP packet tag of a Signature packet (RFC 9580 §5.2).
+const packetTagSignature = 2
+
+// rawSignatureWeakHash reports whether the body of a Signature packet names a
+// legacy hash algorithm (MD5, SHA-1, RIPEMD-160) by its OpenPGP id, without
+// relying on go-crypto being able to parse the packet.
+func rawSignatureWeakHash(body []byte) (string, bool) {
+	if len(body) == 0 {
+		return "", false
+	}
+	var hashID byte
+	switch body[0] {
+	case 3: // version, hashed len (5), type, time(4), key id(8), pk algo, hash algo
+		if len(body) < 17 {
+			return "", false
+		}
+		hashID = body[16]
+	case 4, 5, 6: // version, type, pk algo, hash algo
+		if len(body) < 4 {
+			return "", false
+		}
+		hashID = body[3]
+	default:
+		return "", false
+	}
+	switch hashID {
+	case 1:
+		return "md5", true
+	case 2:
+		return "sha1", true
+	case 3:
+		return "ripemd160", true
+	}
+	return "", false
+}
+
+func matchesSignatureIssuer(pk *packet.PublicKey, sig *packet.Signature) bool {
+	if pk == nil || sig == nil {
+		return false
+	}
+	if len(sig.IssuerFingerprint) > 0 && bytes.Equal(pk.Fingerprint, sig.IssuerFingerprint) {
+		return true
+	}
+	if sig.IssuerKeyId != nil && pk.KeyId == *sig.IssuerKeyId {
+		return true
+	}
+	return false
+}
+
+func checkPublicKeyStrength(pk *packet.PublicKey) error {
+	var nilCfg *packet.Config
+	if nilCfg.RejectPublicKeyAlgorithm(pk.PubKeyAlgo) {
+		return pgperrors.WeakAlgorithmError("public key algorithm " + KeyAlgorithm(pk))
+	}
+	switch pk.PubKeyAlgo {
+	case packet.PubKeyAlgoRSA, packet.PubKeyAlgoRSASignOnly:
+		bits, err := pk.BitLength()
+		if err != nil || bits < nilCfg.MinimumRSABits() {
+			return pgperrors.WeakAlgorithmError(fmt.Sprintf("minimum rsa length is %d got %d", nilCfg.MinimumRSABits(), bits))
+		}
+	case packet.PubKeyAlgoECDH, packet.PubKeyAlgoEdDSA, packet.PubKeyAlgoECDSA:
+		curve, err := pk.Curve()
+		if err != nil || nilCfg.RejectCurve(curve) {
+			return pgperrors.WeakAlgorithmError("elliptic curve " + curve)
+		}
+	}
+	return nil
+}
+
+// ClassifyVerifyError maps low-level OpenPGP verification errors to an
+// explicit, user- and agent-safe refusal reason without emitting misleading
+// trust-key suggestions or duplicated prefixes.
+func ClassifyVerifyError(err error) string {
+	switch {
+	case IsKeyRevoked(err):
+		return "signing key or subkey has been REVOKED — do not trust this file"
+	case IsKeyExpired(err):
+		return "signing key or subkey has expired"
+	case IsSignatureExpired(err):
+		return "sums signature has expired"
+	case IsWeakAlgorithm(err):
+		return fmt.Sprintf("sums signature uses a rejected weak algorithm (%v)", err)
+	case IsUnknownIssuer(err):
+		return "sums signature issuer does not match any trusted key in keystore"
+	default:
+		return fmt.Sprintf("sums signature verification failed: %v", err)
+	}
 }
 
 func isArmoredSignature(sig []byte) bool {

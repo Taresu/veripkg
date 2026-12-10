@@ -295,7 +295,7 @@ func verifySigned(req VerifyRequest, fileName, actual, reqFpr string, policy ver
 	sigInfo, err := pgp.VerifyDetachedInfo(keyring, []byte(req.SumsText), []byte(req.SigText))
 	if err != nil {
 		base.Tier = verify.TierUnverified
-		base.Reason = classifySignatureError(err)
+		base.Reason = pgp.ClassifyVerifyError(err)
 		return base, nil
 	}
 
@@ -376,23 +376,6 @@ func toResultJSON(r verify.Result) ResultJSON {
 		PostQuantum:        r.PostQuantum,
 		CryptoAdvisory:     r.CryptoAdvisory,
 		Reason:             r.Reason,
-	}
-}
-
-func classifySignatureError(err error) string {
-	switch {
-	case pgp.IsKeyRevoked(err):
-		return "signing key has been REVOKED — do not trust this file"
-	case pgp.IsKeyExpired(err):
-		return "signing key has expired"
-	case pgp.IsSignatureExpired(err):
-		return "sums signature has expired"
-	case pgp.IsWeakAlgorithm(err):
-		return fmt.Sprintf("sums signature uses a rejected weak algorithm (%v)", err)
-	case pgp.IsUnknownIssuer(err):
-		return "sums signature did not verify against any trusted key; trust the signer's key first"
-	default:
-		return fmt.Sprintf("sums signature verification failed: %v", err)
 	}
 }
 

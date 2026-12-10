@@ -6,6 +6,7 @@ import (
 	"crypto/dsa" //nolint:staticcheck // intentionally testing rejection of legacy DSA keys
 	"crypto/rand"
 	"crypto/sha1"
+	"encoding/binary"
 	"strings"
 	"testing"
 	"time"
@@ -490,4 +491,108 @@ func TestInspectEntity(t *testing.T) {
 	if info.Expires == nil || !info.Expired || info.Revoked {
 		t.Fatalf("unexpected expiry/revocation status: %+v", info)
 	}
+}
+
+func TestVerifyDetachedDiagnosticsWeakHashAndSubkeys(t *testing.T) {
+	msg := []byte("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  release.tar.gz\n")
+	rsaCfg := &packet.Config{Algorithm: packet.PubKeyAlgoRSA, RSABits: 3072, DefaultHash: crypto.SHA256}
+
+	// go-crypto cannot produce (or even parse) MD5/RIPEMD-160 signatures, so
+	// these fixtures are hand-built v4 signature packets naming the hash id.
+	for _, tc := range []struct {
+		name   string
+		hashID byte
+	}{
+		{"md5-hash-on-trusted-key", 1},
+		{"ripemd160-hash-on-trusted-key", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestEntity(t, rsaCfg)
+			pkt := rawV4SignaturePacket(e.PrimaryKey.KeyId, tc.hashID)
+
+			_, err := VerifyDetachedInfo(pubKeyring(t, e), msg, pkt)
+			if !IsWeakAlgorithm(err) {
+				t.Fatalf("expected IsWeakAlgorithm, got: %v", err)
+			}
+			if reason := ClassifyVerifyError(err); strings.Contains(reason, "trust-key") || !strings.Contains(reason, "weak algorithm") {
+				t.Fatalf("unexpected reason: %q", reason)
+			}
+		})
+	}
+
+	t.Run("weak-rsa1024-signing-subkey", func(t *testing.T) {
+		e := newTestEntity(t, rsaCfg)
+		subCfg := &packet.Config{Algorithm: packet.PubKeyAlgoRSA, RSABits: 1024, MinRSABits: 1024, DefaultHash: crypto.SHA256}
+		if err := e.AddSigningSubkey(subCfg); err != nil {
+			t.Fatal(err)
+		}
+		var subKeyID uint64
+		for i := range e.Subkeys {
+			sig, berr := e.Subkeys[i].LatestValidBindingSignature(time.Time{}, nil)
+			if berr == nil && sig.FlagSign {
+				subKeyID = e.Subkeys[i].PublicKey.KeyId
+				break
+			}
+		}
+		if subKeyID == 0 {
+			t.Fatal("failed to find added signing subkey")
+		}
+		sig := signDetached(t, e, msg, &packet.Config{SigningKeyId: subKeyID, DefaultHash: crypto.SHA256, MinRSABits: 1024})
+
+		_, err := VerifyDetachedInfo(pubKeyring(t, e), msg, sig)
+		if !IsWeakAlgorithm(err) {
+			t.Fatalf("expected IsWeakAlgorithm for RSA-1024 signing subkey, got: %v", err)
+		}
+		if reason := ClassifyVerifyError(err); strings.Contains(reason, "signature verification failed: signature verification failed:") {
+			t.Fatalf("unexpected duplicated prefix in reason: %q", reason)
+		}
+	})
+
+	t.Run("revoked-signing-subkey", func(t *testing.T) {
+		e := newTestEntity(t, rsaCfg)
+		subCfg := &packet.Config{Algorithm: packet.PubKeyAlgoECDSA, Curve: packet.CurveNistP256, DefaultHash: crypto.SHA256}
+		if err := e.AddSigningSubkey(subCfg); err != nil {
+			t.Fatal(err)
+		}
+		sig := signDetached(t, e, msg, nil)
+
+		revoked := false
+		for i := range e.Subkeys {
+			sig, berr := e.Subkeys[i].LatestValidBindingSignature(time.Time{}, nil)
+			if berr == nil && sig.FlagSign {
+				if err := e.Subkeys[i].Revoke(packet.KeyCompromised, "subkey compromised in test", nil); err != nil {
+					t.Fatal(err)
+				}
+				revoked = true
+				break
+			}
+		}
+		if !revoked {
+			t.Fatal("expected signing subkey to revoke")
+		}
+
+		_, err := VerifyDetachedInfo(pubKeyring(t, e), msg, sig)
+		if !IsKeyRevoked(err) {
+			t.Fatalf("expected IsKeyRevoked for revoked signing subkey, got: %v", err)
+		}
+		if reason := ClassifyVerifyError(err); !strings.Contains(reason, "REVOKED") {
+			t.Fatalf("expected REVOKED in reason, got: %q", reason)
+		}
+	})
+}
+
+// rawV4SignaturePacket builds a minimal old-format v4 binary-document RSA
+// signature packet using the given OpenPGP hash algorithm id and issuer key id.
+// The signature MPI is a stub: it only has to reach hash-algorithm checks.
+func rawV4SignaturePacket(issuer uint64, hashID byte) []byte {
+	body := []byte{4, 0, 1, hashID} // v4, binary, RSA, hash algo
+	body = append(body, 0, 0)       // hashed subpackets len = 0
+	body = append(body, 0, 10)      // unhashed subpackets len = 10
+	body = append(body, 9, 16)      // subpacket len=9, type=16 (issuer key id)
+	var id [8]byte
+	binary.BigEndian.PutUint64(id[:], issuer)
+	body = append(body, id[:]...)
+	body = append(body, 0, 0)       // hash prefix
+	body = append(body, 0, 8, 0x80) // 1-byte RSA MPI stub
+	return append([]byte{0x88, byte(len(body))}, body...)
 }
