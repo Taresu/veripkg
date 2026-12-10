@@ -53,6 +53,7 @@ I/O-free decision logic (`internal/verify`) is separated from orchestration/I/O
   2. Behavior change (`feat` / `fix`)
   3. Dependency or lockfile updates (`go.mod`, `go.sum`, Actions SHAs — keep Dependabot PRs isolated)
   4. Bulk formatting
+- **Docs move with the code**: any change to a component's behavior, output, flags, exit codes, supported algorithms/formats, site, build, test or release process updates `README.md` (and any affected `docs/*.md`, `site/` copy, and the `CHANGELOG.md` `[Unreleased]` section) **in the same commit**. Before finishing a task, re-read the README sections touching what you changed; a feature or fix whose README is stale is not done.
 - **Safe agent Git hygiene**:
   - Never run `git add -A` or `git add .` blindly; inspect `git status` and `git diff` and stage explicit file paths.
   - Never run `git commit --amend` or `git push --force` unless explicitly requested (preserves immutable checkpoints and provenance).
