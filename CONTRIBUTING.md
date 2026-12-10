@@ -40,6 +40,7 @@ Exit codes are part of the public contract: `0` verified, `2` unverified/refused
   `refactor:`, `ci:` — optionally scoped, e.g. `feat(cli):`, `test(pgp):`.
 - Keep commits **atomic**: one self-contained logical change each, and every
   commit should build on its own.
+- **Releases & Changelog**: every `vX.Y.Z` tag follows [SemVer 2.0.0](https://semver.org/) and must add synthesized notes under `## [vX.Y.Z] - YYYY-MM-DD` in [`CHANGELOG.md`](CHANGELOG.md) before tagging (`scripts/release-notes.sh` feeds the GitHub Release body automatically).
 
 ## Dependencies
 

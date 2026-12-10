@@ -63,6 +63,7 @@ I/O-free decision logic (`internal/verify`) is separated from orchestration/I/O
   - `feat:` → `MINOR` (`0.Y.0`)
   - `feat!:`, `fix!:`, or `BREAKING CHANGE:` → `MINOR` while `0.y.z`; `MAJOR` once `>= 1.0.0`
   - Never create or push a release tag (`vX.Y.Z`) until all CI checks (`test`, `lint`, `vulncheck`) are green on `main`.
+  - Every release must document its main changes under `## [vX.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md` before tagging (`release.yml` publishes via `scripts/release-notes.sh`).
 
 See `CONTRIBUTING.md` for the full workflow.
 

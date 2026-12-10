@@ -1,0 +1,124 @@
+# Changelog
+
+All notable changes to `veripkg` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- **Live Browser Verifier (Go WebAssembly):** compiled the pure-Go engine (`internal/playground` + `cmd/veripkg-wasm`) to WebAssembly and integrated it above the fold as **Live Verifier** at `https://veripkg.thales-salata.dev/` with real P-384, Ed25519, RFC 9580 v6 `ML-DSA-65+Ed25519`, weak SHA-1, revoked-key, and same-page presets, 1-click tampering controls, local file hashing in browser memory, and sun/moon theme toggle.
+- **43-scenario end-to-end suite:** added [`scripts/test-scenarios.sh`](scripts/test-scenarios.sh) and [`docs/TESTING.md`](docs/TESTING.md) covering CLI tiers, no-silent-downgrade checks, real GnuPG algorithm/revocation/expiry matrices, manifest safety, `--json` contracts, Worker CSP tests, and Go race tests, wired into CI (`scenarios` and WebAssembly build jobs).
+- **6 interactive local sandboxes:** added [`scripts/sandbox.sh`](scripts/sandbox.sh) to provision isolated temporary playgrounds (`clean`, `tampered`, `weak-crypto`, `revoked-expired`, `manifest-attack`, `ai-agent-gate`).
+
+### Security & Testing
+- Added end-to-end DSA-2048 (`L2048N256`) signature rejection regression test in `internal/pgp` and refused AI training crawlers in `site/robots.txt`.
+
+---
+
+## [v0.4.0] - 2026-12-09
+
+**Cryptographic hardening, native RFC 9580 v6 Post-Quantum OpenPGP support, and custom-domain documentation.** Migrated signature verification to `ProtonMail/go-crypto/openpgp/v2` so weak algorithms are rejected unconditionally rather than ignored, surfaced algorithm/digest metadata on every signed result, and added strict/post-quantum policy enforcement.
+
+### Security
+- **Migrated `internal/pgp` and `internal/keystore` to `openpgp/v2`:** unconditionally rejects RSA < 2048 bits, DSA, ElGamal, `secp256k1`, MD5, SHA-1, and RIPEMD-160, and enforces current-time (`now`) primary and subkey revocation/expiry checks.
+- **Added RFC 9580 v6 & Post-Quantum OpenPGP support:** verifies 64-hex v6 keys and signatures using `ML-DSA-65+Ed25519`, `ML-DSA-87+Ed448`, and `SLH-DSA` natively without system `gpg`.
+- **Algorithm visibility & `--crypto-policy`:** outputs `alg` + advisory `note` in human tree output (`signature_algorithm`, `primary_algorithm`, `hash_algorithm`, `post_quantum`, `crypto_advisory` in `--json`; `[alg]` / `[PQ]` in `veripkg keys`), and adds `--crypto-policy standard|strict|pq` (persisted in `veripkg.json`) without falling back to `--hash`.
+
+### Fixed
+- **Interspersed CLI flags (#2):** accept flags before or after positional arguments across `verify`, `pin`, `trust-key`, `untrust-key`, and `keys`.
+- **Accurate academic citation (#3):** refined references to Shan (2026, `arXiv:2609.07754`) across `README.md`, `docs/AI_AGENTS.md`, and the landing page to match exact measured bounds.
+
+### Added
+- Deployed the landing page on custom domain `https://veripkg.thales-salata.dev/` via Cloudflare Worker with optically centered SVG favicon and strict CSP headers.
+
+---
+
+## [v0.3.0] - 2026-12-09
+
+**Visual CLI overhaul, zero-dependency landing page, and contributor workflow rules.** Upgraded terminal output and repository presentation while formalizing atomic commit and strict SemVer 2.0.0 standards.
+
+### Added
+- **TTY-aware colored tree CLI output:** renders structured trust-tier trees, respects `NO_COLOR` / `CLICOLOR_FORCE`, and keeps `--json` and pipes clean.
+- **Zero-dependency landing page & dark/light SVG visuals:** added adaptive README SVG hero banner and terminal previews (`docs/assets/`) alongside the initial static site.
+- **Repository governance:** unified agent instructions (`AGENTS.md` / `CLAUDE.md`) and documented atomic Conventional Commits and strict SemVer 2.0.0 rules.
+
+---
+
+## [v0.2.0] - 2026-12-09
+
+**Security hardening milestone and SLSA provenance.** Eliminated silent trust-tier downgrades, tightened remote fetching and keystore boundaries, and added SHA-pinned CI supply-chain controls.
+
+### Security & Breaking Changes
+- **No silent tier downgrade (`feat(cli)!`):** failed `--sums`/`--sig` checks always exit `2` (`UNVERIFIED`), never falling back silently to `--hash` or manifest pins; added `--min-tier signed` enforcement and `untrust-key` command.
+- **Hardened HTTPS fetcher (`fix(fetcher)!`):** requires `https://` by default, blocks `https://` → `http://` downgrade redirects, and enforces strict response size limits (`--allow-http` opt-in).
+- **Hardened keystore & parser (`feat(keystore)!`, `fix(sumsfile,manifest)!`):** tightened file permissions, added key `Inspect`/revocation/expiry handling, required full fingerprints on remote `trust-key` (`--expect-fingerprint`), rejected duplicate `SHA256SUMS` entries, and blocked manifest path traversal (`../` and absolute paths).
+- **Supply-chain hardening:** pinned GitHub Actions by commit SHA, added `govulncheck` + `actions/attest-build-provenance` (SLSA) to releases, added `SECURITY.md` & Dependabot, and bumped `cloudflare/circl` to `v1.6.3` (`GO-2026-4550`).
+
+### Fixed
+- Preserved OpenPGP armored verification error classifications (revoked, expired, weak algorithm, unknown issuer) and enforced strict constant-time hash comparisons.
+
+### Docs
+- Restructured `README.md` with nested details and added `docs/SECURITY.md`, `docs/AI_AGENTS.md`, and `docs/REFERENCES.md`.
+
+---
+
+## [v0.1.4] - 2026-08-20
+
+**Static analysis in CI and installation polish.**
+
+### Added / Changed
+- Adopted `golangci-lint` in CI and tightened error handling on stream closes and writes.
+- Added `go install` `PATH` and Go toolchain troubleshooting guidance to `README.md`, `AGENTS.md`, and `CONTRIBUTING.md`.
+
+---
+
+## [v0.1.3] - 2026-08-20
+
+**Build metadata reporting and contributor onboarding.**
+
+### Added / Fixed
+- Reported real module version via Go build info (`runtime/debug`) when installed via `go install`.
+- Added ASCII wordmark banner to CLI help/`version` and `README.md`, plus initial `AGENTS.md` and `CONTRIBUTING.md`.
+
+---
+
+## [v0.1.2] - 2026-08-20
+
+**Cross-platform release matrix and signing-subkey test coverage.**
+
+### Added / Tested
+- Expanded static `CGO_ENABLED=0` release binaries to include `linux/arm`, `darwin/amd64`, and `darwin/arm64`.
+- Added regression test verifying OpenPGP signing-subkey resolution (`internal/pgp`).
+
+---
+
+## [v0.1.1] - 2026-08-20
+
+**Canonical module rename and real-world signed workflow guide.**
+
+### Changed / Docs / CI
+- Renamed Go module path to `github.com/Taresu/veripkg` and updated repository links.
+- Added HashiCorp Terraform signed-tier verification example and updated CI `checkout`/`setup-go` actions to v7.
+
+---
+
+## [v0.1.0] - 2026-08-20
+
+**Initial public release of `veripkg`.** Pure-Go CLI for verifying out-of-band downloads (`install.sh`, bootstrap `.deb`/`.rpm`, tarballs) without external `gpg` or runtime dependencies.
+
+### Added
+- Pure I/O-free trust-tier decision core (`internal/verify`) distinguishing `VERIFIED (signed)`, `VERIFIED (pinned hash)`, and `UNVERIFIED` (exit codes `0` / `2` / `1`).
+- Pure-Go detached OpenPGP verification (`internal/pgp`), explicit fingerprint keystore (`internal/keystore`), `SHA256SUMS` parser (`internal/sumsfile`), bounded fetcher (`internal/fetcher`), SHA-256 hasher (`internal/hasher`), and `veripkg.json` manifest (`internal/manifest`).
+- Initial CLI subcommands (`verify`, `pin`, `trust-key`, `keys`), in-process CLI integration tests, and automated CI + release workflows.
+
+[Unreleased]: https://github.com/Taresu/veripkg/compare/v0.4.0...HEAD
+[v0.4.0]: https://github.com/Taresu/veripkg/compare/v0.3.0...v0.4.0
+[v0.3.0]: https://github.com/Taresu/veripkg/compare/v0.2.0...v0.3.0
+[v0.2.0]: https://github.com/Taresu/veripkg/compare/v0.1.4...v0.2.0
+[v0.1.4]: https://github.com/Taresu/veripkg/compare/v0.1.3...v0.1.4
+[v0.1.3]: https://github.com/Taresu/veripkg/compare/v0.1.2...v0.1.3
+[v0.1.2]: https://github.com/Taresu/veripkg/compare/v0.1.1...v0.1.2
+[v0.1.1]: https://github.com/Taresu/veripkg/compare/v0.1.0...v0.1.1
+[v0.1.0]: https://github.com/Taresu/veripkg/releases/tag/v0.1.0
