@@ -915,22 +915,28 @@ scenario_D7() {
   expect_rc 1 "D7 expired key refused by trust-key" || return 1
   expect_err_contains "expired" "D7 trust-key stderr" || return 1
 
-  # Generate a short-lived key (3s), trust while valid, then wait for expiry.
+  # Generate a short-lived key, trust while valid, then wait for expiry.
+  # Ed25519 generates near-instantly (RSA prime search can eat the whole
+  # lifetime under load), and the 10s window leaves headroom for a busy runner;
+  # we then sleep until the expiry gpg actually recorded, not a fixed delay.
   local sdir="$WORK_DIR/runs/d7"
   mkdir -p "$sdir/gnupg" "$sdir/cfg"
   chmod 700 "$sdir/gnupg"
   cat > "$sdir/gen.params" <<'EOF'
 %no-protection
-Key-Type: RSA
-Key-Length: 3072
+Key-Type: EDDSA
+Key-Curve: ed25519
 Name-Real: VeriPkg ShortLived
 Name-Email: shortlived@example.invalid
-Expire-Date: seconds=2
+Expire-Date: seconds=10
 EOF
   GNUPGHOME="$sdir/gnupg" gpg --batch --pinentry-mode loopback --gen-key "$sdir/gen.params" >"$sdir/gen.log" 2>&1 \
     || { fail "D7 short-lived keygen failed"; return 1; }
   local short_fpr
   short_fpr=$(GNUPGHOME="$sdir/gnupg" gpg --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr:/ {print $10; exit}')
+  local short_exp
+  short_exp=$(GNUPGHOME="$sdir/gnupg" gpg --with-colons --list-keys 2>/dev/null | awk -F: '/^pub:/ {print $7; exit}')
+  [[ "$short_exp" =~ ^[0-9]+$ ]] || { fail "D7 could not read short-lived key expiry"; return 1; }
   GNUPGHOME="$sdir/gnupg" gpg --armor --export "$short_fpr" > "$sdir/pub.asc" 2>/dev/null
   printf '%s\n' "$BASE_SUMS_TEXT" > "$sdir/sums"
   GNUPGHOME="$sdir/gnupg" gpg --batch --yes --pinentry-mode loopback --digest-algo SHA256 --armor --detach-sign --output "$sdir/sums.asc" "$sdir/sums" >"$sdir/sign.log" 2>&1 \
@@ -939,7 +945,8 @@ EOF
   run_cli trust-key --config "$sdir/cfg" --expect-fingerprint "$short_fpr" "$sdir/pub.asc"
   expect_rc 0 "D7 trust while valid" || return 1
 
-  sleep 3
+  local wait_s=$(( short_exp - $(date +%s) + 1 ))
+  (( wait_s > 0 )) && sleep "$wait_s"
 
   run_cli keys --config "$sdir/cfg"
   expect_rc 0 "D7 keys after expiry" || return 1
