@@ -34,6 +34,14 @@
 
 ## At a Glance
 
+### Why it exists
+
+`apt` and `dnf` check every package against a chain your system already trusts: the repository signs an index, the index lists each package's hash, and your system holds the repository's key. Files you download yourself never enter that chain: install scripts piped into a shell (`curl … | bash`), bootstrap `.deb`/`.rpm` packages that add a vendor's repository, and release binaries or tarballs. Whoever controls the server, a mirror, or the download page controls what you run, and a checksum on that same page proves nothing, because anyone who can replace the file can replace the checksum.
+
+It has happened. In 2021, [Codecov's install script was altered on Codecov's own servers](https://about.codecov.io/security-update/) and sent CI secrets to an attacker for two months; a customer caught it by comparing the script's hash with the one published on GitHub, a source independent of the download. In 2016, [the Linux Mint website was hacked](https://tag-security.cncf.io/community/catalog/compromises/2016/mint/) to serve an ISO with a backdoor.
+
+`veripkg` does what that Codecov customer did, every time: it checks the file against a source independent of the download (a checksum file signed by a key you trusted beforehand, or a hash you recorded earlier), says exactly what was proven, and refuses when nothing independent backs the file. Section 4 below explains why this matters even more with AI agents.
+
 ### Trust Tiers & Exit Codes
 
 `veripkg` never prints an unqualified `✓` and never falls back silently from a failed signature to a pinned hash:
@@ -91,7 +99,7 @@ The **[Live Verifier](https://veripkg.thales-salata.dev/)** runs the same pure-G
 <details>
 <summary><strong>1. Why it exists &amp; How it works</strong></summary>
 
-`apt`/`dnf` verify repository packages automatically via signed indexes, but manual fetches (`curl | bash`, bootstrap `.deb`/`.rpm`, release tarballs) bypass that protection. Meanwhile, pasting a SHA-256 hash from the same download page only catches corruption, because anyone who swaps the binary can swap the hash. `veripkg` keeps the pure, I/O-free tier decision logic (`internal/verify`) isolated from `fetcher`, `hasher`, `sumsfile`, `pgp` (pure-Go `ProtonMail/go-crypto`), `keystore`, and `manifest`.
+The gap and the incidents are summarized in [Why it exists](#why-it-exists). Under the hood, `veripkg` keeps the pure, I/O-free tier decision logic (`internal/verify`) isolated from `fetcher`, `hasher`, `sumsfile`, `pgp` (pure-Go `ProtonMail/go-crypto`), `keystore`, and `manifest`.
 
 <details>
 <summary>Deep dive: Why not verify the .deb/.rpm signature directly? (3 trust anchors)</summary>
@@ -227,12 +235,18 @@ Importing a revocation certificate for an already-trusted key records the revoca
 </details>
 
 <details>
-<summary><strong>4. Using veripkg with AI Coding Agents (2026 Reality Check)</strong></summary>
+<summary><strong>4. Why it matters more with AI coding agents</strong></summary>
 
-**Do agent harnesses already protect installations?** No. Harnesses (`Claude Code`, `Codex`, `Cursor`, etc.) sandbox *execution* (`bubblewrap`/Seatbelt) and ask for prompt approvals, but they do not enforce cryptographic provenance on out-of-band downloads. Empirically, in a 2026 pre-registered audit of 1,920 trials across two custom harnesses ("gated" and "autonomous") performing local source installs inside offline Docker containers ([arXiv:2609.07754](https://arxiv.org/abs/2609.07754)), assistants opened a provenance/safety signal in only **9/1,920 trials (0.5%)**, and per the abstract, **"no trial in any model ran a verification command"**, concluding that verification *"has to be built into the program that runs the assistant"*.
+Coding agents install tools as part of their work. When a README says `curl … | bash`, the agent runs it, usually with your permissions. And agents don't check:
 
-**How `veripkg` helps:** as a deterministic CLI policy gate (`--json`, `--min-tier signed`, `--key <40-hex-fpr>`, exit `0`/`2`) for out-of-band downloads.
-**Hard rule:** humans own `trust-key` / `--expect-fingerprint` out-of-band; agents must never trust newly fetched keys autonomously. Refusal reasons are written to be safe to show an agent: they state the cause and never instruct it to trust a key.
+- **They skip verification.** In a pre-registered study of 1,920 installs by AI assistants, they looked at a provenance or security signal in only 9 (0.5%), and **none ran a verification command** ([Shan, 2026](https://arxiv.org/abs/2609.07754)).
+- **They install packages that don't exist.** Between 5.2% and 21.7% of the packages language models suggest are hallucinated; attackers register those names and wait ([Spracklen et al., USENIX Security '25](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen)).
+- **What they read can redirect them.** A README, an issue, or a web page can tell an agent to download from a different address, and it will.
+- **Sandboxes don't cover installs.** Harnesses (Claude Code, Codex, Cursor, …) sandbox execution and ask for approvals, but installing a tool usually means leaving the sandbox (`sudo`, `/usr/local/bin`), and the person approving clicks allow out of habit.
+
+The study's conclusion is the case for `veripkg`: verification *"has to be built into the program that runs the assistant"*, not left to the model's judgment. `veripkg` is that piece: one command (`--json`, `--min-tier signed`, `--key <40-hex-fpr>`) with an exit code the agent can't argue with (`0` proceeds, anything else stops).
+
+**Hard rule:** humans own `trust-key` / `--expect-fingerprint` out-of-band; agents must never trust newly fetched keys on their own. Refusal reasons are written to be safe to show an agent: they state the cause and never instruct it to trust a key.
 
 <details>
 <summary>Drop-in policy snippet for AGENTS.md / CLAUDE.md</summary>

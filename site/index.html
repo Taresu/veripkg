@@ -22,6 +22,7 @@
         <span>veripkg</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
+        <a href="#why">Why</a>
         <a href="#trust-contract">Trust model</a>
         <a href="#install">Install</a>
         <a href="#commands">Commands</a>
@@ -54,8 +55,10 @@
         <div class="hero-copy">
           <h1 class="hero-title">Verify out-of-band downloads before running them.</h1>
           <p class="hero-lead">
-            Your package manager checks repository installs. <code>veripkg</code> checks what it can't:
-            <code>curl | bash</code> scripts, bootstrap packages, and release tarballs. It says exactly what was proven, and refuses when nothing was.
+            Your package manager checks every package against a key your system already trusts. Files you download
+            yourself skip that check: <code>curl | bash</code> scripts, bootstrap packages, release tarballs.
+            <code>veripkg</code> checks them against a source independent of the download, says exactly what was proven,
+            and refuses when nothing was. <a href="#why">Why this gap exists</a>
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#install">Install v0.5.0</a>
@@ -197,13 +200,53 @@
       </div>
     </section>
 
+    <section id="why" class="section">
+      <div class="container prose">
+        <h2 class="section-heading">Why your package manager can't protect these files</h2>
+        <p>
+          When you run <code>apt install</code> or <code>dnf install</code>, every package is checked against a chain your
+          system already trusts: the repository signs an index, the index lists the hash of each package, and your system
+          holds the repository's key. Nothing is installed unless it matches.
+        </p>
+        <p>Files you download yourself never enter that chain:</p>
+        <ul>
+          <li><strong>Install scripts</strong> piped into a shell (<code>curl … | bash</code>), the way many tools ask to be installed.</li>
+          <li><strong>Bootstrap packages</strong>: the <code>.deb</code> or <code>.rpm</code> you download once to add a vendor's repository.</li>
+          <li><strong>Release binaries and tarballs</strong> from GitHub or a project's website.</li>
+        </ul>
+        <p>
+          None of them comes with a signed index or a key your system already trusts. Whoever controls the server, a mirror,
+          or the download page controls what you run. A checksum printed on that same page proves nothing: anyone who can
+          replace the file can replace the checksum.
+        </p>
+
+        <h3>It has happened</h3>
+        <ul class="incident-list">
+          <li>
+            <strong>Codecov, 2021.</strong> An attacker changed Codecov's install script on Codecov's own servers. For two
+            months, CI pipelines that ran it sent their environment variables, secrets included, to the attacker. A customer
+            caught it by comparing the script's hash with the one published on GitHub, a source independent of the download.
+            <a href="https://about.codecov.io/security-update/" rel="noopener noreferrer">Codecov's report</a>
+          </li>
+          <li>
+            <strong>Linux Mint, 2016.</strong> The official website was hacked, and its download link pointed to a
+            Linux Mint 17.3 ISO with a backdoor.
+            <a href="https://tag-security.cncf.io/community/catalog/compromises/2016/mint/" rel="noopener noreferrer">CNCF incident catalog</a>
+          </li>
+        </ul>
+        <p>
+          <code>veripkg</code> does what that Codecov customer did, every time. It checks the file against a source
+          independent of the download (a checksum file signed by a key you trusted beforehand, or a hash you recorded
+          earlier) and tells you exactly what was proven. If nothing independent backs the file, it refuses.
+        </p>
+      </div>
+    </section>
+
     <section id="trust-contract" class="section">
       <div class="container">
         <h2 class="section-heading">The trust contract</h2>
         <p class="section-intro">
-          Every run reports the exact tier proven. A hash printed next to a download only catches random corruption;
-          whoever swaps the binary can swap the hash. <code>veripkg</code> keeps decision logic pure and I/O-free in
-          <code>internal/verify</code> and enforces zero silent downgrades.
+          Every run reports exactly which tier was proven, and a failed check never falls back silently to a weaker one.
         </p>
 
         <div class="table-wrap">
@@ -398,32 +441,36 @@ veripkg verify --json</code></pre>
     </section>
 
     <section id="ai-agents" class="section">
-      <div class="container">
-        <h2 class="section-heading">Why veripkg matters with AI coding agents</h2>
-        <p class="section-intro">
-          Agent harnesses (Claude Code, Codex, Cursor, Antigravity) isolate local execution with OS sandboxes and
-          prompt approvals, but they do not verify cryptographic provenance before installing out-of-band binaries.
+      <div class="container prose">
+        <h2 class="section-heading">Why it matters more with AI agents</h2>
+        <p>
+          Coding agents install tools as part of their work. When a README says <code>curl … | bash</code>, the agent runs
+          it, usually with your permissions. And agents don't check.
         </p>
 
-        <div class="evidence-strip">
+        <div class="evidence-strip evidence-strip-2">
           <div class="evidence-item">
-            <span class="evidence-value">0.5%</span>
-            <span class="evidence-caption">Trials (9 / 1,920) opening a provenance signal in a custom-harness local-install audit (<a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">Shan 2026</a>)</span>
-          </div>
-          <div class="evidence-item">
-            <span class="evidence-value">None</span>
-            <span class="evidence-caption">“No trial in any model ran a verification command” in the pre-registered offline audit (<a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">arXiv:2609.07754</a>)</span>
+            <span class="evidence-value">9 of 1,920</span>
+            <span class="evidence-caption">installs where an AI assistant even looked at a provenance or security signal. None ran a verification command. (<a href="https://arxiv.org/abs/2609.07754" rel="noopener noreferrer">Shan, 2026</a>)</span>
           </div>
           <div class="evidence-item">
             <span class="evidence-value">5.2–21.7%</span>
-            <span class="evidence-caption">Hallucinated package rate enabling slopsquatting across 16 LLMs (<a href="https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen" rel="noopener noreferrer">USENIX Security '25</a>)</span>
+            <span class="evidence-caption">of the packages language models suggest don't exist. Attackers register those names and wait. (<a href="https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen" rel="noopener noreferrer">Spracklen et al., USENIX Security '25</a>)</span>
           </div>
         </div>
 
-        <p class="section-intro">
-          Use <code>veripkg</code> as a deterministic policy gate in your project's <code>AGENTS.md</code>: humans own
-          <code>trust-key</code> and full fingerprints out-of-band; agents verify downloads and proceed only on exit code <code>0</code>.
+        <p>Agents are also easier to steer than people:</p>
+        <ul>
+          <li><strong>What they read can redirect them.</strong> A README, an issue, or a web page can tell an agent to download from a different address, and it will.</li>
+          <li><strong>Sandboxes don't cover installs.</strong> Installing a tool usually means leaving the sandbox (<code>sudo</code>, <code>/usr/local/bin</code>), and the person approving the prompt clicks allow out of habit.</li>
+        </ul>
+        <p>
+          The study's conclusion is the case for <code>veripkg</code>: verification “has to be built into the program that
+          runs the assistant,” not left to the model's judgment. <code>veripkg</code> is that piece. It's one command with an
+          exit code the agent can't argue with (<code>0</code> proceeds, anything else stops), and only a person can add a
+          trusted key.
         </p>
+        <p>Add this to your project's <code>AGENTS.md</code> or <code>CLAUDE.md</code>:</p>
 
         <div class="code-card">
           <button class="copy-btn" type="button" data-copy-target="code-agents-snippet">Copy</button>
