@@ -17,6 +17,7 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 - **Calmer Live Verifier:** one scenario selector, a large verdict (tier, exit code, reason) as the focal point, and "Change 1 byte / Edit the checksum / Corrupt the signature" as the main actions; inputs and flags move into a collapsed "Edit inputs and flags" panel. Green is reserved for `VERIFIED`, monospace for real commands and hashes, and the hero drops the duplicate tech row and GitHub button. Fixes a "Loading WASM..." button that stayed visible after the engine loaded, and the mobile header wrapping onto three lines.
 
 ### Documentation
+- **Why it exists:** the site and README now explain why package managers can't check files you download yourself (install scripts, bootstrap packages, release tarballs), with two real incidents (Codecov 2021, Linux Mint 2016), and make a clearer case for using veripkg with AI agents.
 - README now covers the Live Verifier (updated for the redesigned flow), the exit-code contract (including `1`), OpenPGP v5 key limitations, refusal-reason guarantees, and a development/testing/release section.
 - Site copy matches: `keys` subkeys, strict/pq signature requirement, RIPEMD-160 rejection, v5 key caveat, refusal-reason guarantee, and links to Test Scenarios, Changelog, and Contributing.
 
