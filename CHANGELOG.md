@@ -12,6 +12,7 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ### Documentation
 - README now covers the Live Verifier, the exit-code contract (including `1`), OpenPGP v5 key limitations, refusal-reason guarantees, and a development/testing/release section.
+- Site copy matches: `keys` subkeys, strict/pq signature requirement, RIPEMD-160 rejection, v5 key caveat, refusal-reason guarantee, and links to Test Scenarios, Changelog, and Contributing.
 
 ---
 
