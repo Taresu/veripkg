@@ -4,6 +4,12 @@
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  // site/veripkg.wasm is gitignored: rebuild it from the current source on
+  // every `wrangler deploy` / `wrangler dev` so the Live Verifier is never
+  // deployed missing or stale.
+  "build": {
+    "command": "./scripts/build-wasm.sh"
+  },
   "routes": [
     {
       "pattern": "veripkg.thales-salata.dev",
