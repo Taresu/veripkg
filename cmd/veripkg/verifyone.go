@@ -23,6 +23,7 @@ type verifyInput struct {
 	keyReq       string              // required signing-key full fingerprint (optional)
 	hash         string              // pinned expected hash (optional)
 	minTier      verify.Tier         // minimum acceptable trust tier
+	minTierSet   bool                // minTier was given explicitly (strict/pq otherwise imply signed)
 	cryptoPolicy verify.CryptoPolicy // minimum acceptable signature crypto policy
 	allowHTTP    bool                // allow insecure http:// URLs for sums/sig
 	configDir    string
@@ -89,11 +90,11 @@ func verifyOne(ctx context.Context, in verifyInput) (verify.Result, error) {
 				}, nil
 			}
 		}
-		return verify.EnforceMinTier(r, in.minTier), nil
+		return verify.EnforcePolicyMinTier(r, in.minTier, in.minTierSet, in.cryptoPolicy), nil
 	}
 
 	r := verify.PinnedHash(path, actual, in.hash)
-	return verify.EnforceMinTier(r, in.minTier), nil
+	return verify.EnforcePolicyMinTier(r, in.minTier, in.minTierSet, in.cryptoPolicy), nil
 }
 
 // attemptSigned fetches the sums + signature, verifies the signature against the

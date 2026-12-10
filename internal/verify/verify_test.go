@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Taresu/veripkg/internal/sumsfile"
@@ -202,5 +203,40 @@ func TestEnforceCryptoPolicy(t *testing.T) {
 				t.Errorf("expected empty CryptoAdvisory, got %q", got.CryptoAdvisory)
 			}
 		})
+	}
+}
+
+func TestEnforcePolicyMinTier(t *testing.T) {
+	pinned := Result{Tier: TierPinnedHash}
+	signed := Result{Tier: TierSigned}
+	refused := Result{Tier: TierUnverified, Reason: "original"}
+	cases := []struct {
+		name     string
+		r        Result
+		min      Tier
+		explicit bool
+		policy   CryptoPolicy
+		want     Tier
+	}{
+		{"standard keeps pinned", pinned, TierPinnedHash, false, PolicyStandard, TierPinnedHash},
+		{"strict refuses implicit pinned", pinned, TierPinnedHash, false, PolicyStrict, TierUnverified},
+		{"pq refuses implicit pinned", pinned, TierPinnedHash, false, PolicyPQ, TierUnverified},
+		{"strict honors explicit pinned", pinned, TierPinnedHash, true, PolicyStrict, TierPinnedHash},
+		{"pq honors explicit pinned", pinned, TierPinnedHash, true, PolicyPQ, TierPinnedHash},
+		{"explicit signed still refuses pinned", pinned, TierSigned, true, PolicyStandard, TierUnverified},
+		{"strict keeps signed", signed, TierPinnedHash, false, PolicyStrict, TierSigned},
+		{"refusal never promoted", refused, TierPinnedHash, true, PolicyStrict, TierUnverified},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := EnforcePolicyMinTier(tc.r, tc.min, tc.explicit, tc.policy)
+			if got.Tier != tc.want {
+				t.Fatalf("tier = %v, want %v (reason %q)", got.Tier, tc.want, got.Reason)
+			}
+		})
+	}
+	got := EnforcePolicyMinTier(pinned, TierPinnedHash, false, PolicyStrict)
+	if !strings.Contains(got.Reason, "crypto policy strict requires a signed result") {
+		t.Fatalf("unexpected reason: %q", got.Reason)
 	}
 }

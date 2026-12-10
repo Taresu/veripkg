@@ -493,3 +493,56 @@ func TestKeysListsSubkeysWithStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestStrictPolicyRequiresSignedUnlessMinTierExplicit(t *testing.T) {
+	dir := t.TempDir()
+	artifact := filepath.Join(dir, "app.tar.gz")
+	if err := os.WriteFile(artifact, []byte("payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, err := hasher.SHA256File(artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		args []string
+		want int
+	}{
+		{[]string{"--hash", h}, exitVerified},
+		{[]string{"--crypto-policy", "standard", "--hash", h}, exitVerified},
+		{[]string{"--crypto-policy", "strict", "--hash", h}, exitRefused},
+		{[]string{"--crypto-policy", "pq", "--hash", h}, exitRefused},
+		{[]string{"--crypto-policy", "strict", "--min-tier", "pinned", "--hash", h}, exitVerified},
+		{[]string{"--crypto-policy", "pq", "--min-tier", "pinned", "--hash", h}, exitVerified},
+	}
+	for _, tc := range cases {
+		args := append([]string{"verify", "--json", "--config", t.TempDir()}, tc.args...)
+		args = append(args, artifact)
+		code, out, errs := runCLI(args...)
+		if code != tc.want {
+			t.Fatalf("%v: code=%d want %d out=%s err=%s", tc.args, code, tc.want, out, errs)
+		}
+		if code == exitRefused && !strings.Contains(out, "requires a signed result") {
+			t.Fatalf("%v: missing policy reason: %s", tc.args, out)
+		}
+	}
+
+	// pin follows the same rule, and the manifest re-check honors the CLI flags.
+	mani := filepath.Join(dir, "veripkg.json")
+	cfg := t.TempDir()
+	if code, out, _ := runCLI("pin", "--config", cfg, "--manifest", mani, "--crypto-policy", "strict", "--hash", h, "app", artifact); code != exitRefused {
+		t.Fatalf("pin strict without explicit min-tier: code=%d out=%s", code, out)
+	}
+	if code, out, errs := runCLI("pin", "--config", cfg, "--manifest", mani, "--hash", h, "app", artifact); code != exitVerified {
+		t.Fatalf("pin standard: code=%d out=%s err=%s", code, out, errs)
+	}
+	if code, out, _ := runCLI("verify", "--config", cfg, "--manifest", mani); code != exitVerified {
+		t.Fatalf("recheck standard: code=%d out=%s", code, out)
+	}
+	if code, out, _ := runCLI("verify", "--config", cfg, "--manifest", mani, "--crypto-policy", "strict"); code != exitRefused {
+		t.Fatalf("recheck strict: code=%d out=%s", code, out)
+	}
+	if code, out, _ := runCLI("verify", "--config", cfg, "--manifest", mani, "--crypto-policy", "strict", "--min-tier", "pinned"); code != exitVerified {
+		t.Fatalf("recheck strict with explicit pinned: code=%d out=%s", code, out)
+	}
+}

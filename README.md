@@ -103,7 +103,7 @@ Full details (including the ProtonVPN bootstrap `.deb` case): [docs/SECURITY.md]
 
 - **No silent downgrade:** a failed `--sums`/`--sig` verification always exits `2`, even if `--hash` or a manifest hash is present.
 - **No magic origin detection:** a `--hash` pin is only as trustworthy as where you obtained it; use `--min-tier signed` to forbid hash-only pins.
-- **Explicit cryptographic strength:** `openpgp/v2` rejects RSA < 2048, DSA, ElGamal, `secp256k1`, and MD5/SHA-1/RIPEMD-160. Results always display `alg` (e.g. `ecdsa-p256 / sha256`, `rsa-4096 / sha512`, `mldsa65-ed25519 / sha256`), and `--crypto-policy strict|pq` refuses weaker classical keys without falling back to `--hash`.
+- **Explicit cryptographic strength:** `openpgp/v2` rejects RSA < 2048, DSA, ElGamal, `secp256k1`, and MD5/SHA-1/RIPEMD-160. Results always display `alg` (e.g. `ecdsa-p256 / sha256`, `rsa-4096 / sha512`, `mldsa65-ed25519 / sha256`), and `--crypto-policy strict|pq` refuses weaker classical keys without falling back to `--hash` and, unless `--min-tier pinned` is given explicitly, also refuses hash-only results.
 - **RFC 9580 v6 post-quantum ready:** verifies 64-hex v6 keys and signatures using `ML-DSA-65+Ed25519`, `ML-DSA-87+Ed448`, and `SLH-DSA` natively without system `gpg`.
 - **Scope in v0.x:** detached OpenPGP over `SHA256SUMS` + SHA-256 pins. Pair with `gh attestation verify` for Sigstore / GitHub Attestations.
 - **TOCTOU:** download and verify inside a private `0700` directory before running as root.

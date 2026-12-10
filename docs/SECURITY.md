@@ -35,6 +35,10 @@ network timeout, invalid fingerprint format) return exit code `1`.
 - When both `--sums`/`--sig` and `--hash` are provided, **both** checks must
   succeed.
 - `--min-tier signed` refuses any `VERIFIED (pinned hash)` outcome (exit `2`).
+- `--crypto-policy strict` and `pq` imply `--min-tier signed`: a pinned hash
+  alone is refused (exit `2`, reason `crypto policy … requires a signed
+  result`) unless `--min-tier pinned` is passed explicitly. This applies to
+  `verify`, `pin`, and manifest re-checks run with these flags.
 - During `veripkg verify` against a manifest (`veripkg.json`), each entry enforces
   at least the tier recorded when it was pinned (`entry.Tier`) or the CLI
   `--min-tier`, whichever is stricter.

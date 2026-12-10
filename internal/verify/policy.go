@@ -8,7 +8,9 @@ import (
 
 // CryptoPolicy controls minimum cryptographic strength accepted for signed
 // verification (TierSigned). Policies never promote UNVERIFIED or pinned-hash
-// results; stricter policies only enforce stricter refusal criteria.
+// results; stricter policies only enforce stricter refusal criteria. strict
+// and pq also require a signed result unless the caller explicitly accepts a
+// lower minimum tier (see EnforcePolicyMinTier).
 type CryptoPolicy int
 
 const (
@@ -160,4 +162,21 @@ func describeAlgPair(sigAlg, primaryAlg string) string {
 		return fmt.Sprintf("%q (primary %q)", sigAlg, primaryAlg)
 	}
 	return fmt.Sprintf("%q", sigAlg)
+}
+
+// EnforcePolicyMinTier applies the minimum tier, raising it to TierSigned when
+// policy is strict or pq and the caller did not set a minimum tier explicitly:
+// asking for a strict signature policy and passing on a hash alone would be
+// surprising. An explicit minimum (for example --min-tier pinned) is honored.
+func EnforcePolicyMinTier(r Result, min Tier, minExplicit bool, p CryptoPolicy) Result {
+	if minExplicit || p == PolicyStandard || min >= TierSigned {
+		return EnforceMinTier(r, min)
+	}
+	if r.Tier.OK() && r.Tier < TierSigned {
+		prev := r.Tier
+		r.Tier = TierUnverified
+		r.Reason = fmt.Sprintf("crypto policy %s requires a signed result, but only %s was achieved", p, prev)
+		return r
+	}
+	return EnforceMinTier(r, min)
 }

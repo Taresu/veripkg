@@ -53,7 +53,7 @@ func cmdPin(args []string, stdout, stderr io.Writer) int {
 
 	r, err := verifyOne(context.Background(), verifyInput{
 		file: file, name: *sumsName, sumsRef: *sums, sigRef: *sig,
-		keyReq: *key, hash: *hash, minTier: minT, cryptoPolicy: policy,
+		keyReq: *key, hash: *hash, minTier: minT, minTierSet: flagWasSet(fs, "min-tier"), cryptoPolicy: policy,
 		allowHTTP: *allowHTTP, configDir: *config,
 	})
 	if err != nil {

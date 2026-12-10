@@ -41,6 +41,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return errf(stderr, "%v", err)
 	}
+	minSet := flagWasSet(fs, "min-tier")
 	policy, err := verify.ParseCryptoPolicy(*cryptoPolicy)
 	if err != nil {
 		return errf(stderr, "%v", err)
@@ -48,7 +49,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 
 	// No file argument → re-check the manifest (idempotent).
 	if fs.NArg() == 0 {
-		return recheckManifest(*manifile, *config, minT, policy, *allowHTTP, *asJSON, stdout, stderr)
+		return recheckManifest(*manifile, *config, minT, minSet, policy, *allowHTTP, *asJSON, stdout, stderr)
 	}
 	if fs.NArg() > 1 {
 		return errf(stderr, "verify takes at most one file (got %d)", fs.NArg())
@@ -62,6 +63,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 		keyReq:       *key,
 		hash:         *hash,
 		minTier:      minT,
+		minTierSet:   minSet,
 		cryptoPolicy: policy,
 		allowHTTP:    *allowHTTP,
 		configDir:    *config,
@@ -75,7 +77,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 
 // recheckManifest re-verifies every pinned entry. Exit code is verified only if
 // all entries pass; any refusal yields exitRefused, any operational error exitError.
-func recheckManifest(path, config string, cliMinTier verify.Tier, cliPolicy verify.CryptoPolicy, allowHTTP, asJSON bool, stdout, stderr io.Writer) int {
+func recheckManifest(path, config string, cliMinTier verify.Tier, cliMinTierSet bool, cliPolicy verify.CryptoPolicy, allowHTTP, asJSON bool, stdout, stderr io.Writer) int {
 	m, err := manifest.Load(path)
 	if err != nil {
 		return errf(stderr, "%v", err)
@@ -114,7 +116,7 @@ func recheckManifest(path, config string, cliMinTier verify.Tier, cliPolicy veri
 		}
 		r, err := verifyOne(context.Background(), verifyInput{
 			file: file, name: e.SumsName, sumsRef: e.SumsURL, sigRef: e.SigURL,
-			keyReq: e.KeyFingerprint, hash: e.Hash, minTier: entryMinTier,
+			keyReq: e.KeyFingerprint, hash: e.Hash, minTier: entryMinTier, minTierSet: cliMinTierSet,
 			cryptoPolicy: entryPolicy, allowHTTP: allowHTTP, configDir: config,
 		})
 		if err != nil {

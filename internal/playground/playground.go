@@ -212,6 +212,9 @@ func Verify(req VerifyRequest) VerifyResponse {
 	if err != nil {
 		return operationalError(resp, fileName, actual, err)
 	}
+	// Mirror the CLI command preview, which omits the default --min-tier pinned:
+	// only a non-default tier counts as an explicit choice.
+	minTierSet := minTier != verify.TierPinnedHash
 
 	var reqFpr string
 	if strings.TrimSpace(req.RequiredKey) != "" {
@@ -238,10 +241,10 @@ func Verify(req VerifyRequest) VerifyResponse {
 		if err != nil {
 			return operationalError(resp, fileName, actual, err)
 		}
-		r = verify.EnforceMinTier(r, minTier)
+		r = verify.EnforcePolicyMinTier(r, minTier, minTierSet, policy)
 	default:
 		r = verify.PinnedHash(fileName, actual, req.PinnedHash)
-		r = verify.EnforceMinTier(r, minTier)
+		r = verify.EnforcePolicyMinTier(r, minTier, minTierSet, policy)
 	}
 
 	resp.Result = r

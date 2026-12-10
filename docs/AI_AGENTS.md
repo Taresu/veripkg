@@ -64,7 +64,8 @@ standalone release tarballs/binaries, install scripts):
   subagents to audit before execution.
 - **Strict tier enforcement (`--min-tier signed`)**: blocks pinned-hash
   fallbacks and enforces cryptographic signatures tied to an explicit `--key`
-  fingerprint.
+  fingerprint. `--crypto-policy strict` or `pq` implies the same requirement,
+  so a hash-only result never satisfies a strict policy by accident.
 - **Idempotent manifests (`veripkg.json`)**: a human pins trusted out-of-band
   tools once, commits `veripkg.json` to Git, and agents re-verify with
   `veripkg verify --min-tier signed --json` without guessing URLs or hashes.
