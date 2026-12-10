@@ -80,6 +80,20 @@ Regularly audit and remediate all six GitHub Security surfaces via `gh api`:
 
 Keep Go dependencies (`go.mod`/`go.sum`) and SHA-pinned GitHub Actions up to date (backed by `.github/dependabot.yml` and `govulncheck` in CI) and fix reachable vulnerabilities before releasing.
 
+### Disclosing veripkg's own vulnerabilities (pre-1.0)
+
+While veripkg is in `0.y.z` pre-release with no known downstream users, do
+**not** open, draft, or publish GitHub Security Advisories, and do not request
+CVEs. Instead:
+
+1. Fix the flaw in a normal `fix:` commit (with a regression test).
+2. Record it under a `### Security` heading in that version's `CHANGELOG.md`
+   entry, so it reaches the release notes: affected versions, impact, fix.
+
+Formal advisories become appropriate once there are real users (a `1.0.0`
+release or a known dependent), or when the maintainer explicitly asks for one.
+Existing advisories (e.g. GHSA-h3h9-fmm2-j2h8) stay as they are.
+
 ## AI co-authorship in commits
 
 Every commit an AI agent creates ends with a `Co-authored-by` trailer for that agent, after a blank line, so each commit shows which agent co-wrote it:
