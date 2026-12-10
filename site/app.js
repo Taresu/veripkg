@@ -62,8 +62,10 @@
 
     function syncLabel() {
       var theme = effectiveTheme();
-      toggle.textContent = theme === "dark" ? "Light theme" : "Dark theme";
+      var label = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
       toggle.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+      toggle.setAttribute("aria-label", label);
+      toggle.setAttribute("title", label);
     }
 
     try {

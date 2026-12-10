@@ -181,18 +181,33 @@ kbd {
 
 .theme-btn {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 5px 10px;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
   cursor: pointer;
 }
 
 .theme-btn:hover {
   border-color: var(--border-strong);
+}
+
+.theme-icon {
+  display: block;
+}
+
+.theme-btn[aria-pressed="true"] .theme-icon-moon {
+  display: none;
+}
+
+.theme-btn[aria-pressed="false"] .theme-icon-sun {
+  display: none;
 }
 
 /* Hero */
