@@ -150,6 +150,13 @@ Both `verify` and `pin` evaluate policies inside the pure-Go decision core
 (`internal/verify.EnforceCryptoPolicy`). When a policy refuses a signed archive,
 `veripkg` exits `2` immediately without falling back to `--hash`.
 
+> **Ed448 caveat (GnuPG users):** Ed448 is accepted only as an RFC 9580 **v6**
+> key (as produced by Sequoia or go-crypto). GnuPG 2.3+/2.4 generates Ed448 and
+> X448 keys in the non-standard LibrePGP **v5** format, which `veripkg` does
+> not support; `trust-key` refuses them with an explicit "OpenPGP v5 keys …
+> are not supported" error (exit `1`). With GnuPG, sign with RSA ≥ 3072 or
+> ECDSA P-384 to satisfy `strict`.
+
 ---
 
 ## 5. Honest Threat Boundaries & Current Limitations

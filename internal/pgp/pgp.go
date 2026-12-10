@@ -44,20 +44,57 @@ type SignatureInfo struct {
 // ReadArmoredKeys parses one or more ASCII-armored ("-----BEGIN PGP PUBLIC
 // KEY BLOCK-----") public keys.
 func ReadArmoredKeys(r io.Reader) (Keyring, error) {
-	el, err := openpgp.ReadArmoredKeyRing(r)
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, fmt.Errorf("reading armored key: %w", err)
+	}
+	el, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(data))
+	if (err != nil || len(el) == 0) && hasV5KeyPacket(data) {
+		return nil, ErrV5Key
+	}
 	if err != nil {
 		return nil, fmt.Errorf("reading armored key: %w", err)
 	}
 	return el, nil
 }
 
+// ErrV5Key reports an OpenPGP v5 key, the non-standard LibrePGP format GnuPG
+// 2.3+/2.4 uses for Ed448/X448. go-crypto rejects it (RFC 9580 replaced v5
+// with v6), so name the cause instead of a generic parse error.
+var ErrV5Key = errors.New("reading key: OpenPGP v5 keys (GnuPG 2.3+/2.4 Ed448/X448) are not supported; use a v6 key (RFC 9580) or RSA >= 3072 / ECDSA P-384")
+
+// hasV5KeyPacket reports whether data (armored or binary) contains a public
+// or secret key or subkey packet with version 5.
+func hasV5KeyPacket(data []byte) bool {
+	var r io.Reader = bytes.NewReader(data)
+	if block, err := armor.Decode(bytes.NewReader(data)); err == nil {
+		r = block.Body
+	}
+	or := packet.NewOpaqueReader(r)
+	for {
+		op, err := or.Next()
+		if err != nil {
+			return false
+		}
+		switch op.Tag {
+		case 5, 6, 7, 14: // secret key, public key, secret subkey, public subkey
+			if len(op.Contents) > 0 && op.Contents[0] == 5 {
+				return true
+			}
+		}
+	}
+}
+
 // ReadKeys parses public keys, trying armored form first and falling back to
 // binary keyring form.
 func ReadKeys(data []byte) (Keyring, error) {
-	if el, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(data)); err == nil {
+	if el, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(data)); err == nil && len(el) > 0 {
 		return el, nil
 	}
 	el, err := openpgp.ReadKeyRing(bytes.NewReader(data))
+	if (err != nil || len(el) == 0) && hasV5KeyPacket(data) {
+		return nil, ErrV5Key
+	}
 	if err != nil {
 		return nil, fmt.Errorf("reading key: not valid armored or binary OpenPGP key")
 	}

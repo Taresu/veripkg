@@ -7,11 +7,13 @@ import (
 	"crypto/rand"
 	"crypto/sha1"
 	"encoding/binary"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	v1openpgp "github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	openpgp "github.com/ProtonMail/go-crypto/openpgp/v2"
 )
@@ -595,4 +597,38 @@ func rawV4SignaturePacket(issuer uint64, hashID byte) []byte {
 	body = append(body, 0, 0)       // hash prefix
 	body = append(body, 0, 8, 0x80) // 1-byte RSA MPI stub
 	return append([]byte{0x88, byte(len(body))}, body...)
+}
+
+func TestReadKeysRejectsV5WithSpecificError(t *testing.T) {
+	// Minimal v5 Ed448 public-key packet as emitted by GnuPG 2.4: version 5,
+	// creation time, algo 22 (EdDSA legacy), 4-octet key material length, body.
+	body := []byte{5, 0x65, 0, 0, 0, 22, 0, 0, 0, 4, 1, 2, 3, 4}
+	bin := append([]byte{0xC6, byte(len(body))}, body...)
+
+	var armored bytes.Buffer
+	w, err := armor.Encode(&armored, openpgp.PublicKeyType, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(bin); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, data := range map[string][]byte{"binary": bin, "armored": armored.Bytes()} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ReadKeys(data); !errors.Is(err, ErrV5Key) {
+				t.Fatalf("ReadKeys: expected ErrV5Key, got %v", err)
+			}
+		})
+	}
+	if _, err := ReadArmoredKeys(bytes.NewReader(armored.Bytes())); !errors.Is(err, ErrV5Key) {
+		t.Fatalf("ReadArmoredKeys: expected ErrV5Key, got %v", err)
+	}
+	// A plain garbage input keeps the generic error.
+	if _, err := ReadKeys([]byte("not a key")); err == nil || errors.Is(err, ErrV5Key) {
+		t.Fatalf("garbage: expected generic error, got %v", err)
+	}
 }
