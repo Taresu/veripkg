@@ -33,7 +33,7 @@ Every run builds or targets a single binary inside an ephemeral temp directory (
 Download an official release binary alongside `SHA256SUMS`, verify its checksum and SLSA build provenance, and run the full black-box matrix directly against that binary (`--bin`):
 
 ```bash
-V=v0.4.0
+V=v0.5.0
 gh release download "$V" --repo Taresu/veripkg --pattern 'veripkg_*_linux_amd64' --pattern SHA256SUMS
 grep 'linux_amd64' SHA256SUMS | sha256sum -c -
 gh attestation verify veripkg_${V}_linux_amd64 --repo Taresu/veripkg   # requires gh >= 2.49

@@ -7,10 +7,29 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+---
+
+## [v0.5.0] - 2026-12-10
+
+**Strict policies now demand signatures, clearer refusal reasons, subkey visibility, and the in-browser Live Verifier.** `--crypto-policy strict|pq` no longer passes on a pinned hash alone, cryptographic refusals name their real cause instead of suggesting `trust-key`, `veripkg keys` shows subkeys and their status, and the pure-Go engine now runs in the browser via WebAssembly.
+
+### ⚠ Breaking changes
+- **`--crypto-policy strict` and `pq` imply `--min-tier signed` (#7):** `verify` and `pin` with one of these policies and only `--hash` now exit `2` (reason `crypto policy … requires a signed result`) instead of `0`. Pass `--min-tier pinned` explicitly to keep accepting a pinned hash under those policies. Applies to manifest re-checks run with these flags and to the Live Verifier.
+
+### Fixed
+- **Accurate refusal reasons (#4):** MD5/RIPEMD-160 digests and weak or revoked signing subkeys are now reported as a weak algorithm or a revoked/expired subkey, instead of an "unknown issuer" message telling users to run `trust-key` on an already-trusted key. The duplicated `signature verification failed:` prefix is gone, and no refusal reason suggests `trust-key` anymore.
+- **GnuPG Ed448/X448 keys (#6):** OpenPGP v5 keys (GnuPG 2.3+/2.4) are refused with an explicit "not supported" error naming the alternatives (v6 keys, RSA ≥ 3072, ECDSA P-384), and `docs/SECURITY.md` documents the caveat.
+- **Flaky scenario D7 (#5):** the short-lived key test uses a near-instant Ed25519 key and waits for its recorded expiry.
+
 ### Added
+- **Subkeys in `veripkg keys` (#8):** each trusted key lists its subkeys with fingerprint, algorithm, sign/encrypt capabilities, expiry, and `[REVOKED]`/`[EXPIRED]`.
 - **Live Browser Verifier (Go WebAssembly):** compiled the pure-Go engine (`internal/playground` + `cmd/veripkg-wasm`) to WebAssembly and integrated it above the fold as **Live Verifier** at `https://veripkg.thales-salata.dev/` with real P-384, Ed25519, RFC 9580 v6 `ML-DSA-65+Ed25519`, weak SHA-1, revoked-key, and same-page presets, 1-click tampering controls, local file hashing in browser memory, and sun/moon theme toggle.
 - **43-scenario end-to-end suite:** added [`scripts/test-scenarios.sh`](scripts/test-scenarios.sh) and [`docs/TESTING.md`](docs/TESTING.md) covering CLI tiers, no-silent-downgrade checks, real GnuPG algorithm/revocation/expiry matrices, manifest safety, `--json` contracts, Worker CSP tests, and Go race tests, wired into CI (`scenarios` and WebAssembly build jobs).
 - **6 interactive local sandboxes:** added [`scripts/sandbox.sh`](scripts/sandbox.sh) to provision isolated temporary playgrounds (`clean`, `tampered`, `weak-crypto`, `revoked-expired`, `manifest-attack`, `ai-agent-gate`).
+- **Release notes from `CHANGELOG.md`:** GitHub Releases publish the matching changelog section via `scripts/release-notes.sh`.
+
+### Documentation
+- The site's trust-contract table lists exit code `1` (operational error) and explains that both `VERIFIED` tiers exit `0` while the tier says which anchor was proven.
 
 ### Security & Testing
 - Added end-to-end DSA-2048 (`L2048N256`) signature rejection regression test in `internal/pgp` and refused AI training crawlers in `site/robots.txt`.
@@ -113,7 +132,8 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 - Pure-Go detached OpenPGP verification (`internal/pgp`), explicit fingerprint keystore (`internal/keystore`), `SHA256SUMS` parser (`internal/sumsfile`), bounded fetcher (`internal/fetcher`), SHA-256 hasher (`internal/hasher`), and `veripkg.json` manifest (`internal/manifest`).
 - Initial CLI subcommands (`verify`, `pin`, `trust-key`, `keys`), in-process CLI integration tests, and automated CI + release workflows.
 
-[Unreleased]: https://github.com/Taresu/veripkg/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Taresu/veripkg/compare/v0.5.0...HEAD
+[v0.5.0]: https://github.com/Taresu/veripkg/compare/v0.4.0...v0.5.0
 [v0.4.0]: https://github.com/Taresu/veripkg/compare/v0.3.0...v0.4.0
 [v0.3.0]: https://github.com/Taresu/veripkg/compare/v0.2.0...v0.3.0
 [v0.2.0]: https://github.com/Taresu/veripkg/compare/v0.1.4...v0.2.0
