@@ -217,6 +217,21 @@ veripkg pin my-app app-1.2.3.tar.gz \
 veripkg verify --json
 ```
 
+In manifest mode `--json` prints one document, not one per entry, so a standard
+parser can read stdout regardless of entry count:
+
+```json
+{
+  "manifest": "veripkg.json",
+  "entries": [
+    {"name": "my-app", "result": {"tier": "VERIFIED (signed)", "ok": true, "...": "..."}}
+  ],
+  "errors": [],
+  "summary": {"verified": 1, "refused": 0, "errors": 0, "ok": true}
+}
+```
+
+A single-file `veripkg verify --json <file>` still prints the bare result object.
 </details>
 
 <details>

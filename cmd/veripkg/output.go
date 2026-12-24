@@ -8,6 +8,37 @@ import (
 	"github.com/Taresu/veripkg/internal/verify"
 )
 
+// manifestEntryResult pairs a manifest entry name with its verification result.
+type manifestEntryResult struct {
+	Name   string     `json:"name"`
+	Result resultJSON `json:"result"`
+}
+
+// manifestEntryError records an entry that could not even be checked (bad path,
+// unreadable manifest entry, invalid per-entry tier or policy).
+type manifestEntryError struct {
+	Name  string `json:"name"`
+	Error string `json:"error"`
+}
+
+// manifestSummary aggregates a manifest re-check.
+type manifestSummary struct {
+	Verified int  `json:"verified"`
+	Refused  int  `json:"refused"`
+	Errors   int  `json:"errors"`
+	OK       bool `json:"ok"`
+}
+
+// manifestReport is the single JSON document emitted by `veripkg verify --json`
+// in manifest mode. Emitting one object (instead of one per entry) keeps stdout
+// a valid JSON document no matter how many entries the manifest holds.
+type manifestReport struct {
+	Manifest string                `json:"manifest"`
+	Entries  []manifestEntryResult `json:"entries"`
+	Errors   []manifestEntryError  `json:"errors,omitempty"`
+	Summary  manifestSummary       `json:"summary"`
+}
+
 // resultJSON is the stable machine-readable shape of a verification result.
 type resultJSON struct {
 	Tier               string `json:"tier"`
@@ -24,25 +55,35 @@ type resultJSON struct {
 	Reason             string `json:"reason"`
 }
 
+// resultToJSON converts a verification result to its stable JSON shape.
+func resultToJSON(r verify.Result) resultJSON {
+	return resultJSON{
+		Tier:               r.Tier.String(),
+		OK:                 r.Tier.OK(),
+		File:               r.File,
+		ActualHash:         r.ActualHash,
+		ExpectedHash:       r.ExpectedHash,
+		KeyFingerprint:     r.KeyFingerprint,
+		SignatureAlgorithm: r.SignatureAlgorithm,
+		PrimaryAlgorithm:   r.PrimaryAlgorithm,
+		HashAlgorithm:      r.HashAlgorithm,
+		PostQuantum:        r.PostQuantum,
+		CryptoAdvisory:     r.CryptoAdvisory,
+		Reason:             r.Reason,
+	}
+}
+
+// writeJSON encodes v as indented JSON followed by a newline.
+func writeJSON(w io.Writer, v any) {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(v)
+}
+
 // report prints a result and returns the process exit code implied by its tier.
 func report(w io.Writer, r verify.Result, asJSON bool) int {
 	if asJSON {
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		_ = enc.Encode(resultJSON{
-			Tier:               r.Tier.String(),
-			OK:                 r.Tier.OK(),
-			File:               r.File,
-			ActualHash:         r.ActualHash,
-			ExpectedHash:       r.ExpectedHash,
-			KeyFingerprint:     r.KeyFingerprint,
-			SignatureAlgorithm: r.SignatureAlgorithm,
-			PrimaryAlgorithm:   r.PrimaryAlgorithm,
-			HashAlgorithm:      r.HashAlgorithm,
-			PostQuantum:        r.PostQuantum,
-			CryptoAdvisory:     r.CryptoAdvisory,
-			Reason:             r.Reason,
-		})
+		writeJSON(w, resultToJSON(r))
 	} else {
 		p := newPalette(w)
 		var badge string

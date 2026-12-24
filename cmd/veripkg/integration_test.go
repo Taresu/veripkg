@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto"
 	"encoding/binary"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -170,6 +171,115 @@ func TestJSONOutput(t *testing.T) {
 	}
 	if !strings.Contains(out, `"ok": true`) || !strings.Contains(out, `"tier": "VERIFIED (pinned hash)"`) {
 		t.Fatalf("unexpected json: %s", out)
+	}
+}
+
+// TestManifestJSONIsSingleDocument pins the contract that `verify --json` in
+// manifest mode emits exactly one JSON document, so an agent can parse stdout
+// with a standard decoder regardless of how many entries the manifest holds.
+func TestManifestJSONIsSingleDocument(t *testing.T) {
+	f := newFixture(t)
+	mani := filepath.Join(f.dir, "veripkg.json")
+
+	// Pin two independent entries, both passing on a pinned hash.
+	second := filepath.Join(f.dir, "tool.tar.gz")
+	if err := os.WriteFile(second, []byte("second payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h2, err := hasher.SHA256File(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := runCLI("pin", "--manifest", mani, "--hash", f.hash, "app", f.artifact); code != exitVerified {
+		t.Fatalf("pin app exit=%d out=%s err=%s", code, out, errs)
+	}
+	if code, out, errs := runCLI("pin", "--manifest", mani, "--hash", h2, "tool", second); code != exitVerified {
+		t.Fatalf("pin tool exit=%d out=%s err=%s", code, out, errs)
+	}
+
+	code, out, errs := runCLI("verify", "--json", "--manifest", mani, "--config", f.config)
+	if code != exitVerified {
+		t.Fatalf("manifest recheck exit=%d err=%s", code, errs)
+	}
+
+	// A single json.Unmarshal must consume the whole stream; concatenated
+	// documents would leave trailing bytes and fail here.
+	var rep struct {
+		Manifest string `json:"manifest"`
+		Entries  []struct {
+			Name   string `json:"name"`
+			Result struct {
+				Tier string `json:"tier"`
+				OK   bool   `json:"ok"`
+			} `json:"result"`
+		} `json:"entries"`
+		Errors  []struct{ Name, Error string } `json:"errors"`
+		Summary struct {
+			Verified int  `json:"verified"`
+			Refused  int  `json:"refused"`
+			Errors   int  `json:"errors"`
+			OK       bool `json:"ok"`
+		} `json:"summary"`
+	}
+	dec := json.NewDecoder(strings.NewReader(out))
+	if err := dec.Decode(&rep); err != nil {
+		t.Fatalf("stdout is not a single JSON document: %v\noutput:\n%s", err, out)
+	}
+	if dec.More() {
+		t.Fatalf("stdout contains more than one JSON document:\n%s", out)
+	}
+	if len(rep.Entries) != 2 || rep.Summary.Verified != 2 || rep.Summary.Refused != 0 || !rep.Summary.OK {
+		t.Fatalf("unexpected manifest report: %+v\noutput:\n%s", rep, out)
+	}
+	for _, e := range rep.Entries {
+		if !e.Result.OK || e.Result.Tier != "VERIFIED (pinned hash)" {
+			t.Fatalf("entry %q unexpected: %+v", e.Name, e.Result)
+		}
+	}
+}
+
+// TestManifestJSONReportsRefusalAndErrors checks that a refused entry and an
+// unresolvable entry both land in the single document, and that exit codes
+// still follow the contract (refusal 2 dominates an operational error 1).
+func TestManifestJSONReportsRefusalAndErrors(t *testing.T) {
+	f := newFixture(t)
+	mani := filepath.Join(f.dir, "veripkg.json")
+
+	m := &manifest.Manifest{Version: 1, Entries: []manifest.Entry{
+		{Name: "tampered", File: "app.deb", Hash: strings.Repeat("0", 64), Tier: "VERIFIED (pinned hash)"},
+		{Name: "escape", File: "../outside.bin"},
+	}}
+	if err := manifest.Save(mani, m); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, _ := runCLI("verify", "--json", "--manifest", mani, "--config", f.config)
+	if code != exitRefused {
+		t.Fatalf("expected exitRefused (refusal dominates error), got %d\n%s", code, out)
+	}
+	var rep struct {
+		Entries []struct {
+			Name   string `json:"name"`
+			Result struct {
+				OK bool `json:"ok"`
+			} `json:"result"`
+		} `json:"entries"`
+		Errors  []struct{ Name, Error string } `json:"errors"`
+		Summary struct {
+			Verified int  `json:"verified"`
+			Refused  int  `json:"refused"`
+			Errors   int  `json:"errors"`
+			OK       bool `json:"ok"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if len(rep.Entries) != 1 || rep.Entries[0].Result.OK || len(rep.Errors) != 1 || rep.Errors[0].Name != "escape" {
+		t.Fatalf("unexpected report: %+v\n%s", rep, out)
+	}
+	if rep.Summary.Refused != 1 || rep.Summary.Errors != 1 || rep.Summary.OK {
+		t.Fatalf("unexpected summary: %+v", rep.Summary)
 	}
 }
 
