@@ -298,12 +298,12 @@ Full annotated bibliography: [docs/REFERENCES.md](docs/REFERENCES.md).
 ```bash
 go build ./... && go vet ./... && gofmt -l .     # build + static checks (CI fails on unformatted files)
 go test -race ./...                              # unit + in-process CLI integration tests
-./scripts/test-scenarios.sh --require-gpg        # 43 end-to-end scenarios (real GnuPG keys, Worker, Go race)
+./scripts/test-scenarios.sh --require-gpg        # 44 end-to-end scenarios (real GnuPG keys, Worker, site stamp, Go race)
 ./scripts/sandbox.sh --list                      # isolated manual/agent playgrounds (clean, tampered, weak-crypto, …)
 ./scripts/build-wasm.sh                          # build the Live Verifier engine (site/veripkg.wasm, gitignored)
 ```
 
-- **Site:** `site/` is served by a Cloudflare Worker (`wrangler.jsonc`); `wrangler deploy` rebuilds the WebAssembly engine automatically before uploading.
+- **Site:** `site/` is served by a Cloudflare Worker (`wrangler.jsonc`); `wrangler deploy` rebuilds the WebAssembly engine and stamps the release version into `site/index.html` automatically before uploading (the source keeps a `data-veripkg-version` placeholder, so no tag is hardcoded in the repo).
 - **Releases:** tags `vX.Y.Z` follow SemVer 2.0.0 and are cut only when CI (`test`, `lint`, `vulncheck`, `scenarios`) is green on `main`; release notes are published from the matching [CHANGELOG.md](CHANGELOG.md) section, with SLSA build provenance.
 - **Workflow & commit rules:** [CONTRIBUTING.md](CONTRIBUTING.md) · scenario catalog: [docs/TESTING.md](docs/TESTING.md) · reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 

@@ -22,6 +22,19 @@
     });
   }
 
+  // Fills every [data-veripkg-version] placeholder with the version stamped
+  // into <html data-veripkg-version> at deploy time (scripts/stamp-site.sh).
+  // Keeps the install snippet from hardcoding a tag that goes stale.
+  function initVersionStamp() {
+    var version = document.documentElement.getAttribute("data-veripkg-version");
+    if (!version) {
+      return;
+    }
+    document.querySelectorAll("[data-veripkg-version]").forEach(function (el) {
+      el.textContent = version;
+    });
+  }
+
   function initCopyButtons() {
     var buttons = document.querySelectorAll("[data-copy-target]");
     buttons.forEach(function (btn) {
@@ -739,6 +752,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    initVersionStamp();
     initThemeToggle();
     initInstallTabs();
     initCopyButtons();

@@ -8,7 +8,7 @@
   // every `wrangler deploy` / `wrangler dev` so the Live Verifier is never
   // deployed missing or stale.
   "build": {
-    "command": "./scripts/build-wasm.sh"
+    "command": "./scripts/build-wasm.sh && ./scripts/stamp-site.sh"
   },
   "routes": [
     {
