@@ -39,6 +39,27 @@ jobs:
           done
           ( cd dist && sha256sum veripkg_* > SHA256SUMS )
 
+      # Signs SHA256SUMS with the maintainer's release key when the secret is
+      # configured, so the release can be checked with veripkg's own signed tier
+      # (`veripkg verify --min-tier signed`) and not only with gh attestation.
+      # Without the secret the step is skipped and the release stays
+      # attestation-only, which is still verifiable but not by veripkg itself.
+      - name: Sign SHA256SUMS (optional)
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          GPG_KEY_FINGERPRINT: ${{ secrets.RELEASE_GPG_KEY_FINGERPRINT }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "${GPG_PRIVATE_KEY}" ]; then
+            echo "RELEASE_GPG_PRIVATE_KEY not set; shipping SHA256SUMS unsigned."
+            exit 0
+          fi
+          echo "${GPG_PRIVATE_KEY}" | gpg --batch --import
+          ( cd dist && gpg --batch --yes --local-user "${GPG_KEY_FINGERPRINT}" \
+              --armor --detach-sign --output SHA256SUMS.asc SHA256SUMS )
+          gpg --armor --export "${GPG_KEY_FINGERPRINT}" > dist/RELEASE_KEY.asc
+          echo "Signed dist/SHA256SUMS (fingerprint ${GPG_KEY_FINGERPRINT})."
+
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -56,7 +77,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          extra=()
+          if [ -f dist/SHA256SUMS.asc ]; then
+            extra+=(dist/SHA256SUMS.asc dist/RELEASE_KEY.asc)
+          fi
           gh release create "$TAG" \
             --title "$TAG" \
             --notes-file dist/RELEASE_NOTES.md \
-            dist/veripkg_* dist/SHA256SUMS
+            dist/veripkg_* dist/SHA256SUMS "${extra[@]}"

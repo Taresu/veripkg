@@ -141,6 +141,8 @@ Full threat model: [docs/SECURITY.md](docs/SECURITY.md).
 ```bash
 # Option A: Prebuilt release binary + SLSA build provenance verification
 gh attestation verify veripkg_vX.Y.Z_linux_amd64 --repo Taresu/veripkg
+# Releases also ship SHA256SUMS.asc + RELEASE_KEY.asc when the maintainer key
+# is configured, so you can verify with veripkg itself (see docs/TESTING.md).
 
 # Option B: Go install
 go install github.com/Taresu/veripkg/cmd/veripkg@latest

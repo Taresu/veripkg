@@ -34,9 +34,15 @@ Download an official release binary alongside `SHA256SUMS`, verify its checksum 
 
 ```bash
 V=v0.5.0
-gh release download "$V" --repo Taresu/veripkg --pattern 'veripkg_*_linux_amd64' --pattern SHA256SUMS
+gh release download "$V" --repo Taresu/veripkg \
+  --pattern 'veripkg_*_linux_amd64' --pattern SHA256SUMS --pattern 'SHA256SUMS.asc' --pattern 'RELEASE_KEY.asc'
 grep 'linux_amd64' SHA256SUMS | sha256sum -c -
 gh attestation verify veripkg_${V}_linux_amd64 --repo Taresu/veripkg   # requires gh >= 2.49
+
+# When the release carries SHA256SUMS.asc, verify it with veripkg itself:
+veripkg trust-key --expect-fingerprint <RELEASE_KEY_FPR> RELEASE_KEY.asc
+veripkg verify --min-tier signed --key <RELEASE_KEY_FPR> \
+  --sums SHA256SUMS --sig SHA256SUMS.asc veripkg_${V}_linux_amd64
 
 chmod +x veripkg_${V}_linux_amd64
 ./scripts/test-scenarios.sh --bin ./veripkg_${V}_linux_amd64 --blackbox-only --require-gpg

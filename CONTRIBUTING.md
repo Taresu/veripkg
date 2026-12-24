@@ -41,6 +41,7 @@ Exit codes are part of the public contract: `0` verified, `2` unverified/refused
 - Keep commits **atomic**: one self-contained logical change each, and every
   commit should build on its own.
 - **Releases & Changelog**: every `vX.Y.Z` tag follows [SemVer 2.0.0](https://semver.org/) and must add synthesized notes under `## [vX.Y.Z] - YYYY-MM-DD` in [`CHANGELOG.md`](CHANGELOG.md) before tagging (`scripts/release-notes.sh` feeds the GitHub Release body automatically).
+- **Optional release signing**: set the `RELEASE_GPG_PRIVATE_KEY` and `RELEASE_GPG_KEY_FINGERPRINT` repository secrets to publish `SHA256SUMS.asc` and `RELEASE_KEY.asc` alongside each release, so it can be verified with `veripkg verify --min-tier signed`. Without the secrets the release is attestation-only.
 
 ## Dependencies
 

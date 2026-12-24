@@ -15,6 +15,9 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 - **Live Verifier matches the CLI for an explicit `--min-tier pinned`.** The playground treated `pinned` as the default tier, so `--crypto-policy strict` plus `--min-tier pinned` and a hash refused in the browser while the CLI accepted it. Both now honor an explicit `pinned` choice (the playground gained a `min_tier_set` request field), and the command preview shows `--min-tier pinned` when it was chosen.
 - **`verify --json` in manifest mode now emits one JSON document.** Re-checking `veripkg.json` used to print one object per entry concatenated together, which no standard parser accepts. It now prints a single object with `manifest`, `entries`, `errors`, and `summary`, so wrappers and agents can decode stdout with one `json.Decode`/`JSON.parse`. A single-file `verify --json <file>` still prints the bare result object.
 
+### Added
+- **Optional signed releases:** when the `RELEASE_GPG_PRIVATE_KEY` and `RELEASE_GPG_KEY_FINGERPRINT` secrets are set, the release workflow now publishes `SHA256SUMS.asc` and `RELEASE_KEY.asc`, so the release can be verified with `veripkg verify --min-tier signed` instead of only `gh attestation verify`. Without the secrets the release is attestation-only, unchanged.
+
 ### Changed
 - **Site deploys:** `wrangler deploy` now rebuilds the Live Verifier WebAssembly engine automatically, so the site can no longer ship without it or with a stale one. The GitHub Pages copy (which lacked the engine) was retired; the site is served only from `https://veripkg.thales-salata.dev/`.
 - CLI messages no longer use em dashes (for example, the revocation reason is now `signing key or subkey has been REVOKED; do not trust this file`).
