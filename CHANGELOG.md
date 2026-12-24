@@ -8,6 +8,7 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Fixed
+- **`SECURITY.md` supported versions:** now lists `0.5.x` (was `0.4.x`).
 - **Live Verifier matches the CLI for an explicit `--min-tier pinned`.** The playground treated `pinned` as the default tier, so `--crypto-policy strict` plus `--min-tier pinned` and a hash refused in the browser while the CLI accepted it. Both now honor an explicit `pinned` choice (the playground gained a `min_tier_set` request field), and the command preview shows `--min-tier pinned` when it was chosen.
 - **`verify --json` in manifest mode now emits one JSON document.** Re-checking `veripkg.json` used to print one object per entry concatenated together, which no standard parser accepts. It now prints a single object with `manifest`, `entries`, `errors`, and `summary`, so wrappers and agents can decode stdout with one `json.Decode`/`JSON.parse`. A single-file `verify --json <file>` still prints the bare result object.
 
