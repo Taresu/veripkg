@@ -111,8 +111,15 @@ func cmdKeys(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("keys", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	config := fs.String("config", keystoreDefault(), "config directory for trusted keys")
+	fs.Usage = func() {
+		fmt.Fprintf(stderr, "usage: veripkg keys [--config DIR]\n\n")
+		fs.PrintDefaults()
+	}
 	if err := parseInterspersed(fs, args); err != nil {
 		return exitError
+	}
+	if fs.NArg() > 0 {
+		return errf(stderr, "keys takes no arguments (got %q)", fs.Args())
 	}
 	store, err := keystore.Open(*config)
 	if err != nil {

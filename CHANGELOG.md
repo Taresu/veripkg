@@ -8,6 +8,7 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Fixed
+- **`veripkg keys` rejects stray arguments.** It used to accept and silently ignore any positional argument; it now exits `1` with a clear message, so a typo like `keys <fingerprint>` is not mistaken for a successful listing.
 - **A lone `--sums` is no longer silent.** Passing `--sums` without `--sig` used to fall through to `--hash` (or refuse with a generic message) as if the sums file had been consulted. Alone it now refuses with a reason naming the missing `--sig`; with `--hash` it verifies on the pin and prints a `warn` row (`warning` in `--json`) that only `--hash` was used. Same behavior in the Live Verifier.
 - **`SECURITY.md` supported versions:** now lists `0.5.x` (was `0.4.x`).
 - **Live Verifier matches the CLI for an explicit `--min-tier pinned`.** The playground treated `pinned` as the default tier, so `--crypto-policy strict` plus `--min-tier pinned` and a hash refused in the browser while the CLI accepted it. Both now honor an explicit `pinned` choice (the playground gained a `min_tier_set` request field), and the command preview shows `--min-tier pinned` when it was chosen.

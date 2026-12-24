@@ -178,6 +178,22 @@ func TestIncompleteSignedFlagsAreNamed(t *testing.T) {
 	}
 }
 
+// TestKeysRejectsPositionalArguments keeps `keys` from silently ignoring a
+// stray argument, which would hide a typo such as `keys <fingerprint>`.
+func TestKeysRejectsPositionalArguments(t *testing.T) {
+	f := newFixture(t)
+	code, _, errs := runCLI("keys", "--config", f.config, "extra")
+	if code != exitError {
+		t.Fatalf("keys with an argument should exit 1, got %d", code)
+	}
+	if !strings.Contains(errs, "takes no arguments") {
+		t.Fatalf("expected a clear error, got %q", errs)
+	}
+	if code, _, _ := runCLI("keys", "--config", f.config); code != exitVerified {
+		t.Fatalf("plain keys should succeed, got %d", code)
+	}
+}
+
 func TestTamperedFileFailsSigned(t *testing.T) {
 	f := newFixture(t)
 	runCLI("trust-key", "--config", f.config, f.keyfile)
