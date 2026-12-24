@@ -1,0 +1,57 @@
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "cmd/veripkg-wasm/**"
+      - "internal/playground/**"
+      - "internal/verify/**"
+      - "internal/pgp/**"
+      - "internal/sumsfile/**"
+      - "scripts/build-wasm.sh"
+      - "scripts/stamp-site.sh"
+      - "wrangler.jsonc"
+      - "go.mod"
+      - "go.sum"
+  # Manual re-deploy (for example after setting the Cloudflare secrets).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push supersedes an in-flight one.
+concurrency:
+  group: deploy-site
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Tags are needed so stamp-site.sh can read the release version.
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: true
+
+      # The Live Verifier runs the pure-Go engine in the browser, so a broken
+      # engine must fail before it reaches the site.
+      - name: Test
+        run: go test ./internal/... ./cmd/veripkg-wasm/...
+
+      - name: Deploy
+        id: deploy
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # wrangler.jsonc build.command rebuilds the WASM engine and stamps the
+          # release version into site/index.html before uploading.
+          command: deploy
+          wranglerVersion: "4.177.0"

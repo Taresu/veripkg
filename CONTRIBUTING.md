@@ -42,7 +42,7 @@ Exit codes are part of the public contract: `0` verified, `2` unverified/refused
   commit should build on its own.
 - **Releases & Changelog**: every `vX.Y.Z` tag follows [SemVer 2.0.0](https://semver.org/) and must add synthesized notes under `## [vX.Y.Z] - YYYY-MM-DD` in [`CHANGELOG.md`](CHANGELOG.md) before tagging (`scripts/release-notes.sh` feeds the GitHub Release body automatically).
 - **Optional release signing**: set the `RELEASE_GPG_PRIVATE_KEY` and `RELEASE_GPG_KEY_FINGERPRINT` repository secrets to publish `SHA256SUMS.asc` and `RELEASE_KEY.asc` alongside each release, so it can be verified with `veripkg verify --min-tier signed`. Without the secrets the release is attestation-only.
-- **Site deploy is manual**: after tagging, run `wrangler deploy` from the tagged commit. There is no deploy workflow; `wrangler deploy` rebuilds the WebAssembly engine and stamps the tag into `site/index.html` (see `scripts/stamp-site.sh`).
+- **Site deploy is automatic**: the `Deploy site` workflow runs on pushes to `main` that touch `site/`, the WebAssembly engine, its dependencies, the build/stamp scripts, or `wrangler.jsonc`. It requires the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets; without them the deploy job fails, so set them once. `wrangler deploy` rebuilds the WebAssembly engine and stamps the release version into `site/index.html` (see `scripts/stamp-site.sh`). To deploy a specific commit, run the workflow by hand (`workflow_dispatch`).
 
 ## Dependencies
 
