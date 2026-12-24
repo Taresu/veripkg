@@ -169,7 +169,7 @@ veripkg version
 <details>
 <summary><strong>3. Commands, Flags &amp; Examples</strong></summary>
 
-Key flags: `--sums`, `--sig`, `--key <40/64-hex-fpr>`, `--hash <64-hex>`, `--name <sums-entry>`, `--min-tier signed|pinned`, `--crypto-policy standard|strict|pq`, `--expect-fingerprint <40/64-hex-fpr>`, `--allow-multi`, `--allow-http`, `--manifest`, `--config`, `--json` (flags can appear before or after positional arguments). Remote URLs require `https://` by default, and `https://` → `http://` redirects are always blocked.
+Key flags: `--sums`, `--sig`, `--key <40/64-hex-fpr>`, `--hash <64-hex>`, `--name <sums-entry>`, `--min-tier signed|pinned`, `--crypto-policy standard|strict|pq`, `--expect-fingerprint <40/64-hex-fpr>`, `--allow-multi`, `--allow-http`, `--manifest`, `--config`, `--json` (flags can appear before or after positional arguments). `--key` and `--expect-fingerprint` take the signer's **primary** key fingerprint, even when a signing subkey made the signature. Remote URLs require `https://` by default, and `https://` → `http://` redirects are always blocked.
 
 <details>
 <summary>Signed example: HashiCorp Terraform (signing subkey)</summary>

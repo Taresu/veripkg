@@ -326,7 +326,7 @@ func verifySigned(req VerifyRequest, fileName, actual, reqFpr string, policy ver
 		base.PrimaryAlgorithm = primaryAlg
 		base.HashAlgorithm = sigInfo.HashAlgorithm
 		base.PostQuantum = sigInfo.PostQuantum
-		base.Reason = fmt.Sprintf("sums signed by %s, but --key required %s", sigInfo.Fingerprint, reqFpr)
+		base.Reason = fmt.Sprintf("sums signed by primary key %s, but --key required %s (pass the signer primary-key fingerprint, not a subkey)", sigInfo.Fingerprint, reqFpr)
 		return base, nil
 	}
 

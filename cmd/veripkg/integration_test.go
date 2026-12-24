@@ -446,6 +446,93 @@ func TestManifestRejectsPathTraversal(t *testing.T) {
 	}
 }
 
+// TestKeyAcceptsPrimaryFingerprintForSubkeySignature pins the documented --key
+// semantics: it matches the signer's PRIMARY key fingerprint, so a signature
+// made by a signing subkey is accepted when --key names the primary, and the
+// refusal for a wrong fingerprint explains it is the primary that is required.
+func TestKeyAcceptsPrimaryFingerprintForSubkeySignature(t *testing.T) {
+	dir := t.TempDir()
+	artifact := filepath.Join(dir, "app.deb")
+	if err := os.WriteFile(artifact, []byte("subkey signed payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, err := hasher.SHA256File(artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sumsContent := h + "  app.deb\n"
+	sumsPath := filepath.Join(dir, "SHA256SUMS")
+	if err := os.WriteFile(sumsPath, []byte(sumsContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	e, err := openpgp.NewEntity("Upstream", "", "up@example.com", &packet.Config{
+		Algorithm: packet.PubKeyAlgoRSA,
+		RSABits:   3072,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AddSigningSubkey(&packet.Config{Algorithm: packet.PubKeyAlgoECDSA, Curve: packet.CurveNistP256}); err != nil {
+		t.Fatal(err)
+	}
+	var sigBuf bytes.Buffer
+	if err := openpgp.ArmoredDetachSign(&sigBuf, []*openpgp.Entity{e}, strings.NewReader(sumsContent), nil); err != nil {
+		t.Fatal(err)
+	}
+	sigPath := filepath.Join(dir, "SHA256SUMS.asc")
+	if err := os.WriteFile(sigPath, sigBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	keyfile := filepath.Join(dir, "signer.key")
+	var keyBuf bytes.Buffer
+	if err := e.Serialize(&keyBuf); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyfile, keyBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := t.TempDir()
+	if code, _, errs := runCLI("trust-key", "--config", cfg, keyfile); code != exitVerified {
+		t.Fatalf("trust-key failed: code=%d err=%s", code, errs)
+	}
+
+	primary := pgp.Fingerprint(e.PrimaryKey.Fingerprint)
+	code, out, _ := runCLI("verify", "--json", "--min-tier", "signed", "--key", primary,
+		"--config", cfg, "--sums", sumsPath, "--sig", sigPath, artifact)
+	if code != exitVerified {
+		t.Fatalf("primary fingerprint should accept a subkey signature, code=%d out=%s", code, out)
+	}
+	var res struct {
+		OK             bool   `json:"ok"`
+		KeyFingerprint string `json:"key_fingerprint"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !res.OK || res.KeyFingerprint != primary {
+		t.Fatalf("expected signed by primary %s, got %+v", primary, res)
+	}
+
+	// A wrong fingerprint refuses, and the reason points at the primary key.
+	wrong := strings.Repeat("A", 40)
+	code, out, _ = runCLI("verify", "--json", "--key", wrong,
+		"--config", cfg, "--sums", sumsPath, "--sig", sigPath, artifact)
+	if code != exitRefused {
+		t.Fatalf("wrong --key should refuse, code=%d out=%s", code, out)
+	}
+	var refused struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal([]byte(out), &refused); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !strings.Contains(refused.Reason, "primary key") {
+		t.Fatalf("refusal should mention the primary key, got %q", refused.Reason)
+	}
+}
+
 func TestCryptoPolicyAndAlgorithmReporting(t *testing.T) {
 	// P-256 passes standard with advisory + alg output, but is refused by strict
 	// (without falling back to --hash).

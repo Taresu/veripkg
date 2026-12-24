@@ -8,6 +8,7 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Fixed
+- **`--key` documents and reports the primary key.** `--key` and `--expect-fingerprint` match the signer's primary-key fingerprint even when a signing subkey made the signature. The help text and the mismatch reason now say so ("pass the signer primary-key fingerprint, not a subkey"), and a test proves a subkey signature is accepted with the primary fingerprint.
 - **`veripkg keys` rejects stray arguments.** It used to accept and silently ignore any positional argument; it now exits `1` with a clear message, so a typo like `keys <fingerprint>` is not mistaken for a successful listing.
 - **A lone `--sums` is no longer silent.** Passing `--sums` without `--sig` used to fall through to `--hash` (or refuse with a generic message) as if the sums file had been consulted. Alone it now refuses with a reason naming the missing `--sig`; with `--hash` it verifies on the pin and prints a `warn` row (`warning` in `--json`) that only `--hash` was used. Same behavior in the Live Verifier.
 - **`SECURITY.md` supported versions:** now lists `0.5.x` (was `0.4.x`).

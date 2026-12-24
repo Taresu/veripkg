@@ -18,7 +18,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 	var (
 		sums         = fs.String("sums", "", "URL/path to SHA256SUMS (with -sig, enables signed verification)")
 		sig          = fs.String("sig", "", "URL/path to the detached signature over the sums file")
-		key          = fs.String("key", "", "require this signing-key full fingerprint (40/64 hex chars)")
+		key          = fs.String("key", "", "require this signer primary-key full fingerprint (40/64 hex chars)")
 		hash         = fs.String("hash", "", "expected sha256 hex (pinned-hash tier)")
 		name         = fs.String("name", "", "name to look up in the sums file (default: file's base name)")
 		minTier      = fs.String("min-tier", "pinned", "minimum required trust tier (signed or pinned)")

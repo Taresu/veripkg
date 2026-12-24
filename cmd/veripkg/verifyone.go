@@ -20,7 +20,7 @@ type verifyInput struct {
 	name         string              // name to look up in sums; defaults to base(file)
 	sumsRef      string              // URL/path to SHA256SUMS
 	sigRef       string              // URL/path to detached signature over the sums
-	keyReq       string              // required signing-key full fingerprint (optional)
+	keyReq       string              // required signer primary-key full fingerprint (optional)
 	hash         string              // pinned expected hash (optional)
 	minTier      verify.Tier         // minimum acceptable trust tier
 	minTierSet   bool                // minTier was given explicitly (strict/pq otherwise imply signed)
@@ -153,7 +153,7 @@ func attemptSigned(ctx context.Context, in verifyInput, path, name, actual strin
 		base.PrimaryAlgorithm = primaryAlg
 		base.HashAlgorithm = sigInfo.HashAlgorithm
 		base.PostQuantum = sigInfo.PostQuantum
-		base.Reason = fmt.Sprintf("sums signed by %s, but --key required %s", sigInfo.Fingerprint, in.keyReq)
+		base.Reason = fmt.Sprintf("sums signed by primary key %s, but --key required %s (pass the signer primary-key fingerprint, not a subkey)", sigInfo.Fingerprint, in.keyReq)
 		return base, nil
 	}
 
