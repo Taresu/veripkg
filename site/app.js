@@ -25,12 +25,16 @@
   // Fills every [data-veripkg-version] placeholder with the version stamped
   // into <html data-veripkg-version> at deploy time (scripts/stamp-site.sh).
   // Keeps the install snippet from hardcoding a tag that goes stale.
+  //
+  // The selector must exclude the <html> element itself: it carries the same
+  // attribute as the source of the value, and setting textContent on it would
+  // replace the whole document (no <body> left).
   function initVersionStamp() {
     var version = document.documentElement.getAttribute("data-veripkg-version");
     if (!version) {
       return;
     }
-    document.querySelectorAll("[data-veripkg-version]").forEach(function (el) {
+    document.querySelectorAll("[data-veripkg-version]:not(html)").forEach(function (el) {
       el.textContent = version;
     });
   }

@@ -1188,6 +1188,11 @@ scenario_G1() {
     fail "G1 worker test failed: $(tail -n 10 "$log" | tr '\n' ' ')"
     return 1
   fi
+  # The site's version hydration: a selector that matches <html> wipes the page.
+  if ! (cd "$REPO_ROOT" && node --check site/app.js && node --test site/version-stamp.test.mjs) >>"$log" 2>&1; then
+    fail "G1 site version-stamp test failed: $(tail -n 10 "$log" | tr '\n' ' ')"
+    return 1
+  fi
 }
 
 scenario_G2() {

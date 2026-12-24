@@ -7,6 +7,16 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Security
+- **The Live Verifier page could blank itself.** `initVersionStamp` used `querySelectorAll("[data-veripkg-version]")`, which also matches `<html>` (it carries the same attribute as the version source). Assigning `textContent` to it replaced the entire document, so a visitor with JavaScript got a page with no `<body>`. The selector now excludes `html`, and `site/version-stamp.test.mjs` (run by scenario `G1`) fails if it regresses.
+
+### Fixed
+- **Site deploys apply the version stamp again.** The Cloudflare action installs wrangler with `npm i` in the repo root, leaving `package.json`, `package-lock.json` and `node_modules/` untracked. The stamp's dirty-tree guard counted untracked files, so every deploy skipped and the page served "latest". The guard now counts only tracked modifications.
+- **Scenario G2 now actually exercises the stamp's dirty guard.** Its first version ran with an exact tag on HEAD, so the guard never ran and the test passed even against the buggy script.
+
+### Changed
+- **Removed `site/.nojekyll`**, an empty GitHub Pages leftover nothing reads now that the Worker serves `site/` directly.
+
 ---
 
 ## [v0.6.0] - 2026-12-24
