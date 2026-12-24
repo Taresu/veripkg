@@ -302,6 +302,7 @@ go build ./... && go vet ./... && gofmt -l .     # build + static checks (CI fai
 go test -race ./...                              # unit + in-process CLI integration tests
 ./scripts/test-scenarios.sh --require-gpg        # 44 end-to-end scenarios (real GnuPG keys, Worker, site stamp, Go race)
 ./scripts/sandbox.sh --list                      # isolated manual/agent playgrounds (clean, tampered, weak-crypto, …)
+./scripts/test-site-render.sh                    # render the stamped site in headless Chrome
 ./scripts/build-wasm.sh                          # build the Live Verifier engine (site/veripkg.wasm, gitignored)
 ```
 

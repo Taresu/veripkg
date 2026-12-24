@@ -165,3 +165,10 @@ cat /tmp/veripkg-sandbox/clean/README-TRY.txt
 | `H1` | `gofmt -l .`, `go vet ./...`, `go test -race ./...` | Unit/integration tests including **RFC 9580 v6 PQC** (`ML-DSA-65+Ed25519`, `SLH-DSA`), subkey mismatch, `secp256k1`, ElGamal, and fetcher limits | `0` | `go` |
 
 > **Why PQC, subkeys, `secp256k1`, and ElGamal run in `H1`:** GnuPG 2.4 does not generate RFC 9580 v6 `ML-DSA`/`SLH-DSA` keys or legacy ElGamal signatures cleanly in batch mode, so `H1` exercises those paths directly in `internal/pgp` and `cmd/veripkg` using `ProtonMail/go-crypto/openpgp/v2`.
+
+## Site render check
+
+`./scripts/test-site-render.sh` stamps a temporary copy of `site/`, loads it in
+headless Chrome, and fails if page content is missing or a version placeholder
+is not filled. It runs in CI and before every site deploy. Set `CHROME_BIN` if
+Chrome or Chromium is not on `PATH`.

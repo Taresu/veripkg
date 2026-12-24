@@ -22,15 +22,16 @@
     });
   }
 
-  // Fills every [data-veripkg-version] placeholder with the version stamped
+  // Fills every <span data-veripkg-version> placeholder with the version stamped
   // into <html data-veripkg-version> at deploy time (scripts/stamp-site.sh).
+  // Keep the selector scoped to spans: setting <html>.textContent erases the page.
   // Keeps the install snippet from hardcoding a tag that goes stale.
   function initVersionStamp() {
     var version = document.documentElement.getAttribute("data-veripkg-version");
     if (!version) {
       return;
     }
-    document.querySelectorAll("[data-veripkg-version]").forEach(function (el) {
+    document.querySelectorAll("span[data-veripkg-version]").forEach(function (el) {
       el.textContent = version;
     });
   }

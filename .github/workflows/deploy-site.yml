@@ -45,6 +45,10 @@ jobs:
       - name: Test
         run: go test ./internal/... ./cmd/veripkg-wasm/...
 
+      # A stamped page that renders blank must not reach the site.
+      - name: Render the stamped site in Chrome
+        run: ./scripts/test-site-render.sh
+
       - name: Deploy
         id: deploy
         uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v4.1.3
