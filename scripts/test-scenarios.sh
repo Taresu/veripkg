@@ -1195,6 +1195,7 @@ scenario_G2() {
   mkdir -p "$dir/site" "$dir/scripts"
   cp "$REPO_ROOT/site/index.html" "$dir/site/index.html"
   cp "$REPO_ROOT/scripts/stamp-site.sh" "$dir/scripts/stamp-site.sh"
+  chmod +x "$dir/scripts/stamp-site.sh"
 
   # A valid version fills the placeholder in both the button and the snippet.
   if ! ( cd "$dir" && VERIPKG_VERSION=v1.2.3 ./scripts/stamp-site.sh >/dev/null 2>&1 ); then
@@ -1209,6 +1210,26 @@ scenario_G2() {
   fi
   if ! grep -q '<span data-veripkg-version>' "$dir/site/index.html"; then
     fail "G2 placeholder span missing from index.html"
+    return 1
+  fi
+
+  # Idempotent: a second run (the file is now modified) keeps the same version.
+  if ! ( cd "$dir" && VERIPKG_VERSION=v1.2.3 ./scripts/stamp-site.sh >/dev/null 2>&1 ); then
+    fail "G2 second stamp failed"
+    return 1
+  fi
+  if [[ "$(grep -o 'data-veripkg-version="[^"]*"' "$dir/site/index.html" | head -1)" != 'data-veripkg-version="v1.2.3"' ]]; then
+    fail "G2 stamp is not idempotent"
+    return 1
+  fi
+
+  # No version clears the attribute so the page shows "latest", not a stale tag.
+  if ! ( cd "$dir" && ./scripts/stamp-site.sh >/dev/null 2>&1 ); then
+    fail "G2 clear-version run failed"
+    return 1
+  fi
+  if grep -q 'data-veripkg-version=' "$dir/site/index.html"; then
+    fail "G2 kept a stale version attribute with no tag"
     return 1
   fi
 
