@@ -7,6 +7,12 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- **Site deploys apply the version stamp again.** The Cloudflare action installs wrangler with `npm i` in the repo root, leaving `package.json`, `package-lock.json` and `node_modules/` untracked. The stamp's dirty-tree guard counted untracked files, so every deploy skipped and the page served "latest". The guard now counts only tracked modifications.
+
+### Changed
+- **Removed `site/.nojekyll`**, an empty GitHub Pages leftover nothing reads now that the Worker serves `site/` directly.
+
 ---
 
 ## [v0.6.0] - 2026-12-24
