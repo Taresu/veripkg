@@ -60,7 +60,10 @@ standalone release tarballs/binaries, install scripts):
 
 - **Deterministic exit codes**: `0` verified, `2` unverified/refused, `1`
   operational error.
-- **Machine-readable `--json` output**: easy for wrapper scripts, hooks, or
+- **Machine-readable `--json` output**: always exactly one JSON document per
+  invocation (a single result object, or one aggregate with `entries` and
+  `summary` when re-checking a manifest), so a wrapper never has to stitch
+  concatenated objects. Easy for wrapper scripts, hooks, or
   subagents to audit before execution.
 - **Strict tier enforcement (`--min-tier signed`)**: blocks pinned-hash
   fallbacks and enforces cryptographic signatures tied to an explicit `--key`

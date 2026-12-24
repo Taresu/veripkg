@@ -9,12 +9,12 @@ both welcome; see `AGENTS.md` for agent-specific notes.
 ```bash
 go build ./...                  # build
 go test ./...                   # run unit + in-process integration tests
-./scripts/test-scenarios.sh     # run all 43 human/agent test scenarios
+./scripts/test-scenarios.sh     # run all 44 human/agent test scenarios
 go vet ./...                    # static checks
 gofmt -w .                      # format (CI fails on any unformatted file)
 ```
 
-Before opening a PR, make sure all of these pass. See [docs/TESTING.md](docs/TESTING.md) for the full 43-scenario matrix (`--blackbox-only`, `--group`, `--only`, `--json`, `--bin`). CI runs `gofmt` (as a check), `go vet`, `go test -race`, `scenarios`, `golangci-lint`, and `govulncheck`.
+Before opening a PR, make sure all of these pass. See [docs/TESTING.md](docs/TESTING.md) for the full 44-scenario matrix (`--blackbox-only`, `--group`, `--only`, `--json`, `--bin`). CI runs `gofmt` (as a check), `go vet`, `go test -race`, `scenarios`, `golangci-lint`, and `govulncheck`.
 
 > **`go install` PATH gotcha:** if you install the CLI (`go install ./cmd/veripkg`
 > or `...@latest`) and hit `veripkg: command not found`, Go's bin directory isn't
@@ -41,6 +41,8 @@ Exit codes are part of the public contract: `0` verified, `2` unverified/refused
 - Keep commits **atomic**: one self-contained logical change each, and every
   commit should build on its own.
 - **Releases & Changelog**: every `vX.Y.Z` tag follows [SemVer 2.0.0](https://semver.org/) and must add synthesized notes under `## [vX.Y.Z] - YYYY-MM-DD` in [`CHANGELOG.md`](CHANGELOG.md) before tagging (`scripts/release-notes.sh` feeds the GitHub Release body automatically).
+- **Optional release signing**: set the `RELEASE_GPG_PRIVATE_KEY` and `RELEASE_GPG_KEY_FINGERPRINT` repository secrets to publish `SHA256SUMS.asc` and `RELEASE_KEY.asc` alongside each release, so it can be verified with `veripkg verify --min-tier signed`. Without the secrets the release is attestation-only.
+- **Site deploy is automatic**: the `Deploy site` workflow runs on pushes to `main` that touch `site/`, the WebAssembly engine, its dependencies, the build/stamp scripts, or `wrangler.jsonc`. It requires the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets; without them the deploy job fails, so set them once. `wrangler deploy` rebuilds the WebAssembly engine and stamps the release version into `site/index.html` (see `scripts/stamp-site.sh`). To deploy a specific commit, run the workflow by hand (`workflow_dispatch`).
 
 ## Dependencies
 

@@ -34,6 +34,10 @@ network timeout, invalid fingerprint format) return exit code `1`.
   `veripkg.json`.
 - When both `--sums`/`--sig` and `--hash` are provided, **both** checks must
   succeed.
+- A lone `--sums` without `--sig` is not an anchor. Alone it refuses with a
+  reason naming the missing `--sig`; with `--hash` it verifies on the pin and
+  reports a warning (`warn` row, `warning` in `--json`) that only `--hash` was
+  used, so the sums file is never mistaken for a check that ran.
 - `--min-tier signed` refuses any `VERIFIED (pinned hash)` outcome (exit `2`).
 - `--crypto-policy strict` and `pq` imply `--min-tier signed`: a pinned hash
   alone is refused (exit `2`, reason `crypto policy … requires a signed
@@ -98,6 +102,10 @@ ideally sourcing the hash independently of the download page. Once installed,
   require a full 40-character (OpenPGP v4) or 64-character (OpenPGP v6) hex
   fingerprint. Short 8-char or 16-char key IDs are rejected because they are
   vulnerable to collision attacks.
+- **`--key` matches the primary key**: the expected value is the signer's
+  primary-key fingerprint, even when a signing subkey actually made the
+  signature (`veripkg keys` prints each subkey's own fingerprint too, but
+  `--key` and `--expect-fingerprint` take the primary).
 - **Explicit key trust & scoping**:
   - `veripkg trust-key <https-url>` refuses remote URLs unless
     `--expect-fingerprint <fpr>` is provided.

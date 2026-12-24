@@ -18,7 +18,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 	var (
 		sums         = fs.String("sums", "", "URL/path to SHA256SUMS (with -sig, enables signed verification)")
 		sig          = fs.String("sig", "", "URL/path to the detached signature over the sums file")
-		key          = fs.String("key", "", "require this signing-key full fingerprint (40/64 hex chars)")
+		key          = fs.String("key", "", "require this signer primary-key full fingerprint (40/64 hex chars)")
 		hash         = fs.String("hash", "", "expected sha256 hex (pinned-hash tier)")
 		name         = fs.String("name", "", "name to look up in the sums file (default: file's base name)")
 		minTier      = fs.String("min-tier", "pinned", "minimum required trust tier (signed or pinned)")
@@ -77,6 +77,8 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 
 // recheckManifest re-verifies every pinned entry. Exit code is verified only if
 // all entries pass; any refusal yields exitRefused, any operational error exitError.
+// With asJSON it emits a single JSON document (manifestReport), so stdout stays
+// parseable regardless of how many entries the manifest holds.
 func recheckManifest(path, config string, cliMinTier verify.Tier, cliMinTierSet bool, cliPolicy verify.CryptoPolicy, allowHTTP, asJSON bool, stdout, stderr io.Writer) int {
 	m, err := manifest.Load(path)
 	if err != nil {
@@ -88,12 +90,11 @@ func recheckManifest(path, config string, cliMinTier verify.Tier, cliMinTierSet 
 	base := filepath.Dir(path)
 	pErr := newPalette(stderr)
 	pOut := newPalette(stdout)
-	passed, refused, errored := 0, 0, 0
+	rep := manifestReport{Manifest: path, Entries: make([]manifestEntryResult, 0, len(m.Entries))}
 	for _, e := range m.Entries {
 		file, ferr := resolveManifestFile(base, e.File)
 		if ferr != nil {
-			fmt.Fprintf(stderr, "%s %s: %v\n", pErr.boldRed("error:"), e.Name, ferr)
-			errored++
+			rep.recordError(e.Name, ferr, pErr, stderr)
 			continue
 		}
 		entryMinTier := cliMinTier
@@ -106,8 +107,7 @@ func recheckManifest(path, config string, cliMinTier verify.Tier, cliMinTierSet 
 		if e.CryptoPolicy != "" {
 			parsedPolicy, perr := verify.ParseCryptoPolicy(e.CryptoPolicy)
 			if perr != nil {
-				fmt.Fprintf(stderr, "%s %s: %v\n", pErr.boldRed("error:"), e.Name, perr)
-				errored++
+				rep.recordError(e.Name, perr, pErr, stderr)
 				continue
 			}
 			if parsedPolicy > entryPolicy {
@@ -120,36 +120,50 @@ func recheckManifest(path, config string, cliMinTier verify.Tier, cliMinTierSet 
 			cryptoPolicy: entryPolicy, allowHTTP: allowHTTP, configDir: config,
 		})
 		if err != nil {
-			fmt.Fprintf(stderr, "%s %s: %v\n", pErr.boldRed("error:"), e.Name, err)
-			errored++
+			rep.recordError(e.Name, err, pErr, stderr)
 			continue
 		}
-		if code := report(stdout, r, asJSON); code == exitRefused {
-			refused++
+		rep.Entries = append(rep.Entries, manifestEntryResult{Name: e.Name, Result: resultToJSON(r)})
+		if r.Tier.OK() {
+			rep.Summary.Verified++
 		} else {
-			passed++
+			rep.Summary.Refused++
+		}
+		if !asJSON {
+			report(stdout, r, false)
 		}
 	}
-	if !asJSON {
+	rep.Summary.Errors = len(rep.Errors)
+	rep.Summary.OK = rep.Summary.Refused == 0 && rep.Summary.Errors == 0
+
+	if asJSON {
+		writeJSON(stdout, rep)
+	} else {
 		var parts []string
-		if passed > 0 {
-			parts = append(parts, pOut.boldGreen(fmt.Sprintf("✓ %d verified", passed)))
+		if rep.Summary.Verified > 0 {
+			parts = append(parts, pOut.boldGreen(fmt.Sprintf("✓ %d verified", rep.Summary.Verified)))
 		}
-		if refused > 0 {
-			parts = append(parts, pOut.boldRed(fmt.Sprintf("✗ %d refused", refused)))
+		if rep.Summary.Refused > 0 {
+			parts = append(parts, pOut.boldRed(fmt.Sprintf("✗ %d refused", rep.Summary.Refused)))
 		}
-		if errored > 0 {
-			parts = append(parts, pOut.boldYellow(fmt.Sprintf("! %d errors", errored)))
+		if rep.Summary.Errors > 0 {
+			parts = append(parts, pOut.boldYellow(fmt.Sprintf("! %d errors", rep.Summary.Errors)))
 		}
 		fmt.Fprintf(stdout, "\n%s %s\n", strings.Join(parts, "  "), pOut.dim("("+path+")"))
 	}
-	if refused > 0 {
+	if rep.Summary.Refused > 0 {
 		return exitRefused
 	}
-	if errored > 0 {
+	if rep.Summary.Errors > 0 {
 		return exitError
 	}
 	return exitVerified
+}
+
+// recordError stores an entry-level operational error and mirrors it to stderr.
+func (r *manifestReport) recordError(name string, err error, pErr palette, stderr io.Writer) {
+	r.Errors = append(r.Errors, manifestEntryError{Name: name, Error: err.Error()})
+	fmt.Fprintf(stderr, "%s %s: %v\n", pErr.boldRed("error:"), name, err)
 }
 
 func resolveManifestFile(base, entryFile string) (string, error) {

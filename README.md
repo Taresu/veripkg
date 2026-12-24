@@ -116,6 +116,7 @@ Full details (including the ProtonVPN bootstrap `.deb` case): [docs/SECURITY.md]
 <summary>Honest limitations &amp; invariants</summary>
 
 - **No silent downgrade:** a failed `--sums`/`--sig` verification always exits `2`, even if `--hash` or a manifest hash is present.
+- **Incomplete signed flags are named:** a lone `--sums` (no `--sig`) is never an anchor. On its own it refuses with a reason naming the missing `--sig`; combined with `--hash` it verifies on the pin but prints a `warn` row (and a `warning` field in `--json`) saying only `--hash` was used.
 - **No magic origin detection:** a `--hash` pin is only as trustworthy as where you obtained it; use `--min-tier signed` to forbid hash-only pins.
 - **Explicit cryptographic strength:** `openpgp/v2` rejects RSA < 2048, DSA, ElGamal, `secp256k1`, and MD5/SHA-1/RIPEMD-160. Results always display `alg` (e.g. `ecdsa-p256 / sha256`, `rsa-4096 / sha512`, `mldsa65-ed25519 / sha256`), and `--crypto-policy strict|pq` refuses weaker classical keys without falling back to `--hash` and, unless `--min-tier pinned` is given explicitly, also refuses hash-only results.
 - **RFC 9580 v6 post-quantum ready:** verifies 64-hex v6 keys and signatures using `ML-DSA-65+Ed25519`, `ML-DSA-87+Ed448`, and `SLH-DSA` natively without system `gpg`.
@@ -140,6 +141,8 @@ Full threat model: [docs/SECURITY.md](docs/SECURITY.md).
 ```bash
 # Option A: Prebuilt release binary + SLSA build provenance verification
 gh attestation verify veripkg_vX.Y.Z_linux_amd64 --repo Taresu/veripkg
+# Releases also ship SHA256SUMS.asc + RELEASE_KEY.asc when the maintainer key
+# is configured, so you can verify with veripkg itself (see docs/TESTING.md).
 
 # Option B: Go install
 go install github.com/Taresu/veripkg/cmd/veripkg@latest
@@ -168,7 +171,7 @@ veripkg version
 <details>
 <summary><strong>3. Commands, Flags &amp; Examples</strong></summary>
 
-Key flags: `--sums`, `--sig`, `--key <40/64-hex-fpr>`, `--hash <64-hex>`, `--name <sums-entry>`, `--min-tier signed|pinned`, `--crypto-policy standard|strict|pq`, `--expect-fingerprint <40/64-hex-fpr>`, `--allow-multi`, `--allow-http`, `--manifest`, `--config`, `--json` (flags can appear before or after positional arguments). Remote URLs require `https://` by default, and `https://` → `http://` redirects are always blocked.
+Key flags: `--sums`, `--sig`, `--key <40/64-hex-fpr>`, `--hash <64-hex>`, `--name <sums-entry>`, `--min-tier signed|pinned`, `--crypto-policy standard|strict|pq`, `--expect-fingerprint <40/64-hex-fpr>`, `--allow-multi`, `--allow-http`, `--manifest`, `--config`, `--json` (flags can appear before or after positional arguments). `--key` and `--expect-fingerprint` take the signer's **primary** key fingerprint, even when a signing subkey made the signature. Remote URLs require `https://` by default, and `https://` → `http://` redirects are always blocked.
 
 <details>
 <summary>Signed example: HashiCorp Terraform (signing subkey)</summary>
@@ -217,6 +220,21 @@ veripkg pin my-app app-1.2.3.tar.gz \
 veripkg verify --json
 ```
 
+In manifest mode `--json` prints one document, not one per entry, so a standard
+parser can read stdout regardless of entry count:
+
+```json
+{
+  "manifest": "veripkg.json",
+  "entries": [
+    {"name": "my-app", "result": {"tier": "VERIFIED (signed)", "ok": true, "...": "..."}}
+  ],
+  "errors": [],
+  "summary": {"verified": 1, "refused": 0, "errors": 0, "ok": true}
+}
+```
+
+A single-file `veripkg verify --json <file>` still prints the bare result object.
 </details>
 
 <details>
@@ -282,12 +300,12 @@ Full annotated bibliography: [docs/REFERENCES.md](docs/REFERENCES.md).
 ```bash
 go build ./... && go vet ./... && gofmt -l .     # build + static checks (CI fails on unformatted files)
 go test -race ./...                              # unit + in-process CLI integration tests
-./scripts/test-scenarios.sh --require-gpg        # 43 end-to-end scenarios (real GnuPG keys, Worker, Go race)
+./scripts/test-scenarios.sh --require-gpg        # 44 end-to-end scenarios (real GnuPG keys, Worker, site stamp, Go race)
 ./scripts/sandbox.sh --list                      # isolated manual/agent playgrounds (clean, tampered, weak-crypto, …)
 ./scripts/build-wasm.sh                          # build the Live Verifier engine (site/veripkg.wasm, gitignored)
 ```
 
-- **Site:** `site/` is served by a Cloudflare Worker (`wrangler.jsonc`); `wrangler deploy` rebuilds the WebAssembly engine automatically before uploading.
+- **Site:** `site/` is served by a Cloudflare Worker (`wrangler.jsonc`). The `Deploy site` workflow deploys on every push to `main` that touches the site, the WebAssembly engine (`cmd/veripkg-wasm`, `internal/playground`), the engine's dependencies (`internal/verify`, `internal/pgp`, `internal/sumsfile`), the build/stamp scripts, or `wrangler.jsonc`; it can also be run by hand (`workflow_dispatch`). It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets. `wrangler deploy` rebuilds the WebAssembly engine and stamps the release version into `site/index.html` before uploading (the source keeps a `data-veripkg-version` placeholder, so no tag is hardcoded in the repo). On `main` the stamp uses the newest release tag reachable from HEAD, so the page advertises the last shipped version rather than "latest".
 - **Releases:** tags `vX.Y.Z` follow SemVer 2.0.0 and are cut only when CI (`test`, `lint`, `vulncheck`, `scenarios`) is green on `main`; release notes are published from the matching [CHANGELOG.md](CHANGELOG.md) section, with SLSA build provenance.
 - **Workflow & commit rules:** [CONTRIBUTING.md](CONTRIBUTING.md) · scenario catalog: [docs/TESTING.md](docs/TESTING.md) · reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 

@@ -16,6 +16,11 @@ import (
 	"github.com/Taresu/veripkg/internal/sumsfile"
 )
 
+// IncompleteSignedHint explains why a lone --sums (or lone --sig) is not an
+// anchor: a checksum file only becomes independent evidence when a detached
+// signature over it verifies against a trusted key.
+const IncompleteSignedHint = "only one of --sums/--sig given; a checksum file needs a detached signature (--sig) to be an independent anchor"
+
 // Tier is the trust level of a verification result, ordered weakest→strongest.
 type Tier int
 
@@ -81,6 +86,7 @@ type Result struct {
 	HashAlgorithm      string // signature digest algorithm, for TierSigned or policy refusals
 	PostQuantum        bool   // true when the verified signature chain uses post-quantum algorithms
 	CryptoAdvisory     string // non-blocking advisory note (e.g. 256-bit ECC / RSA 2048 under standard policy)
+	Warning            string // non-blocking warning about the inputs (e.g. --sums given without --sig)
 	Reason             string // human-readable explanation, esp. for refusals
 }
 

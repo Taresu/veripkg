@@ -20,7 +20,7 @@ type verifyInput struct {
 	name         string              // name to look up in sums; defaults to base(file)
 	sumsRef      string              // URL/path to SHA256SUMS
 	sigRef       string              // URL/path to detached signature over the sums
-	keyReq       string              // required signing-key full fingerprint (optional)
+	keyReq       string              // required signer primary-key full fingerprint (optional)
 	hash         string              // pinned expected hash (optional)
 	minTier      verify.Tier         // minimum acceptable trust tier
 	minTierSet   bool                // minTier was given explicitly (strict/pq otherwise imply signed)
@@ -59,13 +59,18 @@ func verifyOne(ctx context.Context, in verifyInput) (verify.Result, error) {
 
 	hasSigned := in.sumsRef != "" && in.sigRef != ""
 	hasPin := in.hash != ""
+	hasHalfSigned := (in.sumsRef != "") != (in.sigRef != "")
 
 	if !hasSigned && !hasPin {
+		reason := "no trusted source given; pass --sums with --sig, or --hash"
+		if hasHalfSigned {
+			reason = verify.IncompleteSignedHint
+		}
 		return verify.Result{
 			Tier:       verify.TierUnverified,
 			File:       path,
 			ActualHash: actual,
-			Reason:     "no trusted source given; pass --sums with --sig, or --hash",
+			Reason:     reason,
 		}, nil
 	}
 
@@ -94,6 +99,11 @@ func verifyOne(ctx context.Context, in verifyInput) (verify.Result, error) {
 	}
 
 	r := verify.PinnedHash(path, actual, in.hash)
+	if hasHalfSigned {
+		// A lone sums file was ignored: --hash decided the result. Say so, so the
+		// user does not think the sums file was consulted.
+		r.Warning = verify.IncompleteSignedHint + "; verified against --hash only"
+	}
 	return verify.EnforcePolicyMinTier(r, in.minTier, in.minTierSet, in.cryptoPolicy), nil
 }
 
@@ -143,7 +153,7 @@ func attemptSigned(ctx context.Context, in verifyInput, path, name, actual strin
 		base.PrimaryAlgorithm = primaryAlg
 		base.HashAlgorithm = sigInfo.HashAlgorithm
 		base.PostQuantum = sigInfo.PostQuantum
-		base.Reason = fmt.Sprintf("sums signed by %s, but --key required %s", sigInfo.Fingerprint, in.keyReq)
+		base.Reason = fmt.Sprintf("sums signed by primary key %s, but --key required %s (pass the signer primary-key fingerprint, not a subkey)", sigInfo.Fingerprint, in.keyReq)
 		return base, nil
 	}
 

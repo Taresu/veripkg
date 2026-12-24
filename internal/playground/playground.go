@@ -52,6 +52,7 @@ type VerifyRequest struct {
 	RequiredKey      string `json:"required_key"`
 	PinnedHash       string `json:"pinned_hash"`
 	MinTier          string `json:"min_tier"`
+	MinTierSet       bool   `json:"min_tier_set"` // --min-tier given explicitly (the CLI honors explicit "pinned")
 	CryptoPolicy     string `json:"crypto_policy"`
 }
 
@@ -68,6 +69,7 @@ type ResultJSON struct {
 	HashAlgorithm      string `json:"hash_algorithm,omitempty"`
 	PostQuantum        bool   `json:"post_quantum,omitempty"`
 	CryptoAdvisory     string `json:"crypto_advisory,omitempty"`
+	Warning            string `json:"warning,omitempty"`
 	Reason             string `json:"reason"`
 }
 
@@ -212,9 +214,10 @@ func Verify(req VerifyRequest) VerifyResponse {
 	if err != nil {
 		return operationalError(resp, fileName, actual, err)
 	}
-	// Mirror the CLI command preview, which omits the default --min-tier pinned:
-	// only a non-default tier counts as an explicit choice.
-	minTierSet := minTier != verify.TierPinnedHash
+	// Match the CLI: `--min-tier pinned` counts as explicit only when the caller
+	// says so (the CLI uses flagWasSet), so strict/pq plus an explicit pinned
+	// tier accepts a hash-only result in both the CLI and the Live Verifier.
+	minTierSet := req.MinTierSet || minTier != verify.TierPinnedHash
 
 	var reqFpr string
 	if strings.TrimSpace(req.RequiredKey) != "" {
@@ -224,17 +227,24 @@ func Verify(req VerifyRequest) VerifyResponse {
 		}
 	}
 
-	hasSigned := strings.TrimSpace(req.SumsText) != "" && strings.TrimSpace(req.SigText) != ""
+	hasSums := strings.TrimSpace(req.SumsText) != ""
+	hasSig := strings.TrimSpace(req.SigText) != ""
+	hasSigned := hasSums && hasSig
 	hasPin := strings.TrimSpace(req.PinnedHash) != ""
+	hasHalfSigned := hasSums != hasSig
 
 	var r verify.Result
 	switch {
 	case !hasSigned && !hasPin:
+		reason := "no trusted source given; pass --sums with --sig, or --hash"
+		if hasHalfSigned {
+			reason = verify.IncompleteSignedHint
+		}
 		r = verify.Result{
 			Tier:       verify.TierUnverified,
 			File:       fileName,
 			ActualHash: actual,
-			Reason:     "no trusted source given; pass --sums with --sig, or --hash",
+			Reason:     reason,
 		}
 	case hasSigned:
 		r, err = verifySigned(req, fileName, actual, reqFpr, policy, hasPin)
@@ -244,6 +254,9 @@ func Verify(req VerifyRequest) VerifyResponse {
 		r = verify.EnforcePolicyMinTier(r, minTier, minTierSet, policy)
 	default:
 		r = verify.PinnedHash(fileName, actual, req.PinnedHash)
+		if hasHalfSigned {
+			r.Warning = verify.IncompleteSignedHint + "; verified against --hash only"
+		}
 		r = verify.EnforcePolicyMinTier(r, minTier, minTierSet, policy)
 	}
 
@@ -313,7 +326,7 @@ func verifySigned(req VerifyRequest, fileName, actual, reqFpr string, policy ver
 		base.PrimaryAlgorithm = primaryAlg
 		base.HashAlgorithm = sigInfo.HashAlgorithm
 		base.PostQuantum = sigInfo.PostQuantum
-		base.Reason = fmt.Sprintf("sums signed by %s, but --key required %s", sigInfo.Fingerprint, reqFpr)
+		base.Reason = fmt.Sprintf("sums signed by primary key %s, but --key required %s (pass the signer primary-key fingerprint, not a subkey)", sigInfo.Fingerprint, reqFpr)
 		return base, nil
 	}
 
@@ -378,13 +391,14 @@ func toResultJSON(r verify.Result) ResultJSON {
 		HashAlgorithm:      r.HashAlgorithm,
 		PostQuantum:        r.PostQuantum,
 		CryptoAdvisory:     r.CryptoAdvisory,
+		Warning:            r.Warning,
 		Reason:             r.Reason,
 	}
 }
 
 func buildCommandPreview(req VerifyRequest, fileName string) string {
 	parts := []string{"veripkg verify", fileName}
-	if t := strings.TrimSpace(req.MinTier); t != "" && t != "pinned" {
+	if t := strings.TrimSpace(req.MinTier); t != "" && (t != "pinned" || req.MinTierSet) {
 		parts = append(parts, "--min-tier", t)
 	}
 	if p := strings.TrimSpace(req.CryptoPolicy); p != "" && p != "standard" {

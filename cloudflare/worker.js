@@ -25,6 +25,10 @@ export const SECURITY_HEADERS = Object.freeze({
   'X-Frame-Options': 'DENY',
 });
 
+// HSTS is HTTPS-only by spec: sending it over plain HTTP is ignored by
+// browsers, so it is applied only when the request arrived over HTTPS.
+const HSTS_HEADER = ['Strict-Transport-Security', 'max-age=31536000; includeSubDomains'];
+
 function withSecurityHeaders(response, overrides = {}) {
   // Stream the response body directly instead of buffering in memory.
   const secured = new Response(response.body, response);
@@ -33,6 +37,17 @@ function withSecurityHeaders(response, overrides = {}) {
   }
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
     secured.headers.set(name, value);
+  }
+  return secured;
+}
+
+// applySecurityHeaders is withSecurityHeaders plus HSTS on HTTPS requests.
+// Workers always terminate TLS in front of the script, so request.url scheme
+// is the reliable signal; local `wrangler dev` over http:// stays HSTS-free.
+function applySecurityHeaders(request, response, overrides = {}) {
+  const secured = withSecurityHeaders(response, overrides);
+  if (request.url.startsWith('https://')) {
+    secured.headers.set(HSTS_HEADER[0], HSTS_HEADER[1]);
   }
   return secured;
 }
@@ -59,8 +74,9 @@ function isSafeAssetPath(pathname) {
   return { ok: true };
 }
 
-function plainTextError(message, status, extraHeaders = {}) {
-  return withSecurityHeaders(
+function plainTextError(request, message, status, extraHeaders = {}) {
+  return applySecurityHeaders(
+    request,
     new Response(message, {
       status,
       headers: { 'Content-Type': 'text/plain; charset=utf-8', ...extraHeaders },
@@ -72,13 +88,14 @@ export default {
   async fetch(request, env) {
     try {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
-        return plainTextError('Method Not Allowed', 405, { Allow: 'GET, HEAD' });
+        return plainTextError(request, 'Method Not Allowed', 405, { Allow: 'GET, HEAD' });
       }
 
       const url = new URL(request.url);
 
       if (url.pathname === '/index.html') {
-        return withSecurityHeaders(
+        return applySecurityHeaders(
+          request,
           new Response(null, {
             status: 301,
             headers: { Location: '/' },
@@ -87,7 +104,8 @@ export default {
       }
 
       if (url.pathname === '/veripkg' || url.pathname.startsWith('/veripkg/')) {
-        return withSecurityHeaders(
+        return applySecurityHeaders(
+          request,
           new Response(null, {
             status: 301,
             headers: { Location: `${CANONICAL_ORIGIN}/` },
@@ -97,15 +115,15 @@ export default {
 
       const pathCheck = isSafeAssetPath(url.pathname);
       if (!pathCheck.ok) {
-        return plainTextError(pathCheck.status === 400 ? 'Bad Request' : 'Not Found', pathCheck.status);
+        return plainTextError(request, pathCheck.status === 400 ? 'Bad Request' : 'Not Found', pathCheck.status);
       }
 
       if (!env?.ASSETS || typeof env.ASSETS.fetch !== 'function') {
-        return plainTextError('Service unavailable', 503);
+        return plainTextError(request, 'Service unavailable', 503);
       }
 
       const upstream = await env.ASSETS.fetch(request);
-      return withSecurityHeaders(upstream);
+      return applySecurityHeaders(request, upstream);
     } catch (error) {
       let pathname = '';
       try {
@@ -120,7 +138,7 @@ export default {
           error: error instanceof Error ? error.message : String(error),
         }),
       );
-      return plainTextError('Internal server error', 500);
+      return plainTextError(request, 'Internal server error', 500);
     }
   },
 };

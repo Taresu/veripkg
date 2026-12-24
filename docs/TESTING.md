@@ -33,10 +33,16 @@ Every run builds or targets a single binary inside an ephemeral temp directory (
 Download an official release binary alongside `SHA256SUMS`, verify its checksum and SLSA build provenance, and run the full black-box matrix directly against that binary (`--bin`):
 
 ```bash
-V=v0.5.0
-gh release download "$V" --repo Taresu/veripkg --pattern 'veripkg_*_linux_amd64' --pattern SHA256SUMS
+V=v0.6.0
+gh release download "$V" --repo Taresu/veripkg \
+  --pattern 'veripkg_*_linux_amd64' --pattern SHA256SUMS --pattern 'SHA256SUMS.asc' --pattern 'RELEASE_KEY.asc'
 grep 'linux_amd64' SHA256SUMS | sha256sum -c -
 gh attestation verify veripkg_${V}_linux_amd64 --repo Taresu/veripkg   # requires gh >= 2.49
+
+# When the release carries SHA256SUMS.asc, verify it with veripkg itself:
+veripkg trust-key --expect-fingerprint <RELEASE_KEY_FPR> RELEASE_KEY.asc
+veripkg verify --min-tier signed --key <RELEASE_KEY_FPR> \
+  --sums SHA256SUMS --sig SHA256SUMS.asc veripkg_${V}_linux_amd64
 
 chmod +x veripkg_${V}_linux_amd64
 ./scripts/test-scenarios.sh --bin ./veripkg_${V}_linux_amd64 --blackbox-only --require-gpg
@@ -77,7 +83,7 @@ cat /tmp/veripkg-sandbox/clean/README-TRY.txt
 
 ---
 
-## Scenario Catalog (43 Scenarios)
+## Scenario Catalog (44 Scenarios)
 
 ### Group A: Trust Tiers & Core Invariant
 
@@ -154,7 +160,8 @@ cat /tmp/veripkg-sandbox/clean/README-TRY.txt
 
 | ID | What is tested | Coverage Notes | Exit | Reqs |
 |---|---|---|---|---|
-| `G1` | `node --check cloudflare/worker.js` + `node --test cloudflare/worker.test.mjs` | CSP headers, `/veripkg` redirects, traversal & dotfile blocking, fail-closed `503`/`500` | `0` | `node` |
+| `G1` | `node --check cloudflare/worker.js` + `node --test cloudflare/worker.test.mjs` | CSP and HSTS headers, `/veripkg` redirects, traversal & dotfile blocking, fail-closed `503`/`500` | `0` | `node` |
+| `G2` | `scripts/stamp-site.sh` on a copied `site/index.html` | Fills the `data-veripkg-version` placeholder from `VERIPKG_VERSION` and refuses a non-semver tag | `0` | none |
 | `H1` | `gofmt -l .`, `go vet ./...`, `go test -race ./...` | Unit/integration tests including **RFC 9580 v6 PQC** (`ML-DSA-65+Ed25519`, `SLH-DSA`), subkey mismatch, `secp256k1`, ElGamal, and fetcher limits | `0` | `go` |
 
 > **Why PQC, subkeys, `secp256k1`, and ElGamal run in `H1`:** GnuPG 2.4 does not generate RFC 9580 v6 `ML-DSA`/`SLH-DSA` keys or legacy ElGamal signatures cleanly in batch mode, so `H1` exercises those paths directly in `internal/pgp` and `cmd/veripkg` using `ProtonMail/go-crypto/openpgp/v2`.

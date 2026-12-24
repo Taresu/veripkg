@@ -258,6 +258,7 @@ register_scenario F4 F "Operational errors consistently return exit code 1" 0
 
 # Group G: Cloudflare Worker & Site Security
 register_scenario G1 G "Cloudflare Worker syntax check and unit security tests" 0
+register_scenario G2 G "Site version stamp fills the install placeholder and rejects bad input" 0
 
 # Group H: Go Unit, Race, Static & Post-Quantum Suite
 register_scenario H1 H "Go formatting, vet, race tests, and RFC 9580 v6 PQC suite" 0
@@ -585,6 +586,7 @@ scenario_A6() {
   run_cli verify --config "$cfg" --sums "$kdir/sums" "$BASE_ARTIFACT"
   expect_rc 2 "A6 sums without sig" || return 1
   expect_out_contains "UNVERIFIED" "A6 tier" || return 1
+  expect_out_contains "--sums/--sig" "A6 names the missing --sig" || return 1
 }
 
 scenario_A7() {
@@ -1184,6 +1186,73 @@ scenario_G1() {
   local log="$WORK_DIR/logs/worker.log"
   if ! (cd "$REPO_ROOT" && node --check cloudflare/worker.js && node --test cloudflare/worker.test.mjs) >"$log" 2>&1; then
     fail "G1 worker test failed: $(tail -n 10 "$log" | tr '\n' ' ')"
+    return 1
+  fi
+}
+
+scenario_G2() {
+  local dir="$WORK_DIR/runs/g2"
+  mkdir -p "$dir/site" "$dir/scripts"
+  cp "$REPO_ROOT/site/index.html" "$dir/site/index.html"
+  cp "$REPO_ROOT/scripts/stamp-site.sh" "$dir/scripts/stamp-site.sh"
+  chmod +x "$dir/scripts/stamp-site.sh"
+
+  # A valid version fills the placeholder in both the button and the snippet.
+  if ! ( cd "$dir" && VERIPKG_VERSION=v1.2.3 ./scripts/stamp-site.sh >/dev/null 2>&1 ); then
+    fail "G2 stamp with v1.2.3 failed"
+    return 1
+  fi
+  local stamped
+  stamped=$(grep -o 'data-veripkg-version="[^"]*"' "$dir/site/index.html" | head -1)
+  if [[ "$stamped" != 'data-veripkg-version="v1.2.3"' ]]; then
+    fail "G2 stamp did not apply: $stamped"
+    return 1
+  fi
+  if ! grep -q '<span data-veripkg-version>' "$dir/site/index.html"; then
+    fail "G2 placeholder span missing from index.html"
+    return 1
+  fi
+
+  # Idempotent: a second run (the file is now modified) keeps the same version.
+  if ! ( cd "$dir" && VERIPKG_VERSION=v1.2.3 ./scripts/stamp-site.sh >/dev/null 2>&1 ); then
+    fail "G2 second stamp failed"
+    return 1
+  fi
+  if [[ "$(grep -o 'data-veripkg-version="[^"]*"' "$dir/site/index.html" | head -1)" != 'data-veripkg-version="v1.2.3"' ]]; then
+    fail "G2 stamp is not idempotent"
+    return 1
+  fi
+
+  # No version clears the attribute so the page shows "latest", not a stale tag.
+  if ! ( cd "$dir" && ./scripts/stamp-site.sh >/dev/null 2>&1 ); then
+    fail "G2 clear-version run failed"
+    return 1
+  fi
+  if grep -q 'data-veripkg-version=' "$dir/site/index.html"; then
+    fail "G2 kept a stale version attribute with no tag"
+    return 1
+  fi
+
+  # CI case: a commit ahead of the last tag (main after a merge) falls back to
+  # the newest reachable tag instead of "latest".
+  (
+    cd "$dir" || exit 1
+    git init -q
+    git add -A
+    git -c user.name=t -c user.email=t@t commit -qm base
+    git tag v1.0.0
+    echo change >> site/index.html
+    git -c user.name=t -c user.email=t@t commit -qam ahead
+    ./scripts/stamp-site.sh >/dev/null 2>&1
+  )
+  if [[ "$(grep -o 'data-veripkg-version="[^"]*"' "$dir/site/index.html" | head -1)" != 'data-veripkg-version="v1.0.0"' ]]; then
+    fail "G2 did not fall back to the newest tag when HEAD is ahead of it"
+    return 1
+  fi
+
+  # A non-semver version is refused rather than shipped.
+  if ( cd "$dir" && VERIPKG_VERSION=not-a-version ./scripts/stamp-site.sh >/dev/null 2>&1 ); then
+    fail "G2 accepted a non-semver version"
     return 1
   fi
 }

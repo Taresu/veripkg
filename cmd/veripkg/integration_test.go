@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto"
 	"encoding/binary"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,6 +133,67 @@ func TestRefusalNoSource(t *testing.T) {
 	}
 }
 
+// TestIncompleteSignedFlagsAreNamed pins the warning for the two easy mistakes:
+// a lone --sums (no --sig) is not an anchor, and with --hash present the lone
+// sums file is ignored, so the result must say only --hash was consulted.
+func TestIncompleteSignedFlagsAreNamed(t *testing.T) {
+	f := newFixture(t)
+
+	// Lone --sums without --sig and no --hash: refusal that names the mistake.
+	code, out, _ := runCLI("verify", "--json", "--config", f.config, "--sums", f.sums, f.artifact)
+	if code != exitRefused {
+		t.Fatalf("lone --sums should refuse, code=%d out=%s", code, out)
+	}
+	var lone struct {
+		Warning string `json:"warning"`
+		Reason  string `json:"reason"`
+	}
+	if err := json.Unmarshal([]byte(out), &lone); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !strings.Contains(lone.Reason, "--sums/--sig") {
+		t.Fatalf("refusal reason should name the missing --sig, got %q", lone.Reason)
+	}
+
+	// Lone --sums with --hash: verifies on the pin, but warns the sums was ignored.
+	code, out, _ = runCLI("verify", "--json", "--config", f.config, "--sums", f.sums, "--hash", f.hash, f.artifact)
+	if code != exitVerified {
+		t.Fatalf("pinned hash should verify, code=%d out=%s", code, out)
+	}
+	var pinned struct {
+		OK      bool   `json:"ok"`
+		Warning string `json:"warning"`
+	}
+	if err := json.Unmarshal([]byte(out), &pinned); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !pinned.OK || !strings.Contains(pinned.Warning, "verified against --hash only") {
+		t.Fatalf("expected warning that only --hash was used, got %+v", pinned)
+	}
+
+	// The same mistake surfaces in the human-readable tree as a warn row.
+	_, human, _ := runCLI("verify", "--config", f.config, "--sums", f.sums, "--hash", f.hash, f.artifact)
+	if !strings.Contains(human, "warn") || !strings.Contains(human, "verified against --hash only") {
+		t.Fatalf("human output should show the warning, got:\n%s", human)
+	}
+}
+
+// TestKeysRejectsPositionalArguments keeps `keys` from silently ignoring a
+// stray argument, which would hide a typo such as `keys <fingerprint>`.
+func TestKeysRejectsPositionalArguments(t *testing.T) {
+	f := newFixture(t)
+	code, _, errs := runCLI("keys", "--config", f.config, "extra")
+	if code != exitError {
+		t.Fatalf("keys with an argument should exit 1, got %d", code)
+	}
+	if !strings.Contains(errs, "takes no arguments") {
+		t.Fatalf("expected a clear error, got %q", errs)
+	}
+	if code, _, _ := runCLI("keys", "--config", f.config); code != exitVerified {
+		t.Fatalf("plain keys should succeed, got %d", code)
+	}
+}
+
 func TestTamperedFileFailsSigned(t *testing.T) {
 	f := newFixture(t)
 	runCLI("trust-key", "--config", f.config, f.keyfile)
@@ -170,6 +232,115 @@ func TestJSONOutput(t *testing.T) {
 	}
 	if !strings.Contains(out, `"ok": true`) || !strings.Contains(out, `"tier": "VERIFIED (pinned hash)"`) {
 		t.Fatalf("unexpected json: %s", out)
+	}
+}
+
+// TestManifestJSONIsSingleDocument pins the contract that `verify --json` in
+// manifest mode emits exactly one JSON document, so an agent can parse stdout
+// with a standard decoder regardless of how many entries the manifest holds.
+func TestManifestJSONIsSingleDocument(t *testing.T) {
+	f := newFixture(t)
+	mani := filepath.Join(f.dir, "veripkg.json")
+
+	// Pin two independent entries, both passing on a pinned hash.
+	second := filepath.Join(f.dir, "tool.tar.gz")
+	if err := os.WriteFile(second, []byte("second payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h2, err := hasher.SHA256File(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := runCLI("pin", "--manifest", mani, "--hash", f.hash, "app", f.artifact); code != exitVerified {
+		t.Fatalf("pin app exit=%d out=%s err=%s", code, out, errs)
+	}
+	if code, out, errs := runCLI("pin", "--manifest", mani, "--hash", h2, "tool", second); code != exitVerified {
+		t.Fatalf("pin tool exit=%d out=%s err=%s", code, out, errs)
+	}
+
+	code, out, errs := runCLI("verify", "--json", "--manifest", mani, "--config", f.config)
+	if code != exitVerified {
+		t.Fatalf("manifest recheck exit=%d err=%s", code, errs)
+	}
+
+	// A single json.Unmarshal must consume the whole stream; concatenated
+	// documents would leave trailing bytes and fail here.
+	var rep struct {
+		Manifest string `json:"manifest"`
+		Entries  []struct {
+			Name   string `json:"name"`
+			Result struct {
+				Tier string `json:"tier"`
+				OK   bool   `json:"ok"`
+			} `json:"result"`
+		} `json:"entries"`
+		Errors  []struct{ Name, Error string } `json:"errors"`
+		Summary struct {
+			Verified int  `json:"verified"`
+			Refused  int  `json:"refused"`
+			Errors   int  `json:"errors"`
+			OK       bool `json:"ok"`
+		} `json:"summary"`
+	}
+	dec := json.NewDecoder(strings.NewReader(out))
+	if err := dec.Decode(&rep); err != nil {
+		t.Fatalf("stdout is not a single JSON document: %v\noutput:\n%s", err, out)
+	}
+	if dec.More() {
+		t.Fatalf("stdout contains more than one JSON document:\n%s", out)
+	}
+	if len(rep.Entries) != 2 || rep.Summary.Verified != 2 || rep.Summary.Refused != 0 || !rep.Summary.OK {
+		t.Fatalf("unexpected manifest report: %+v\noutput:\n%s", rep, out)
+	}
+	for _, e := range rep.Entries {
+		if !e.Result.OK || e.Result.Tier != "VERIFIED (pinned hash)" {
+			t.Fatalf("entry %q unexpected: %+v", e.Name, e.Result)
+		}
+	}
+}
+
+// TestManifestJSONReportsRefusalAndErrors checks that a refused entry and an
+// unresolvable entry both land in the single document, and that exit codes
+// still follow the contract (refusal 2 dominates an operational error 1).
+func TestManifestJSONReportsRefusalAndErrors(t *testing.T) {
+	f := newFixture(t)
+	mani := filepath.Join(f.dir, "veripkg.json")
+
+	m := &manifest.Manifest{Version: 1, Entries: []manifest.Entry{
+		{Name: "tampered", File: "app.deb", Hash: strings.Repeat("0", 64), Tier: "VERIFIED (pinned hash)"},
+		{Name: "escape", File: "../outside.bin"},
+	}}
+	if err := manifest.Save(mani, m); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, _ := runCLI("verify", "--json", "--manifest", mani, "--config", f.config)
+	if code != exitRefused {
+		t.Fatalf("expected exitRefused (refusal dominates error), got %d\n%s", code, out)
+	}
+	var rep struct {
+		Entries []struct {
+			Name   string `json:"name"`
+			Result struct {
+				OK bool `json:"ok"`
+			} `json:"result"`
+		} `json:"entries"`
+		Errors  []struct{ Name, Error string } `json:"errors"`
+		Summary struct {
+			Verified int  `json:"verified"`
+			Refused  int  `json:"refused"`
+			Errors   int  `json:"errors"`
+			OK       bool `json:"ok"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if len(rep.Entries) != 1 || rep.Entries[0].Result.OK || len(rep.Errors) != 1 || rep.Errors[0].Name != "escape" {
+		t.Fatalf("unexpected report: %+v\n%s", rep, out)
+	}
+	if rep.Summary.Refused != 1 || rep.Summary.Errors != 1 || rep.Summary.OK {
+		t.Fatalf("unexpected summary: %+v", rep.Summary)
 	}
 }
 
@@ -272,6 +443,93 @@ func TestManifestRejectsPathTraversal(t *testing.T) {
 	code, _, errs := runCLI("verify", "--manifest", mani, "--config", f.config)
 	if code != exitError || !strings.Contains(errs, "unsafe") {
 		t.Fatalf("expected unsafe path error, got code=%d err=%s", code, errs)
+	}
+}
+
+// TestKeyAcceptsPrimaryFingerprintForSubkeySignature pins the documented --key
+// semantics: it matches the signer's PRIMARY key fingerprint, so a signature
+// made by a signing subkey is accepted when --key names the primary, and the
+// refusal for a wrong fingerprint explains it is the primary that is required.
+func TestKeyAcceptsPrimaryFingerprintForSubkeySignature(t *testing.T) {
+	dir := t.TempDir()
+	artifact := filepath.Join(dir, "app.deb")
+	if err := os.WriteFile(artifact, []byte("subkey signed payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, err := hasher.SHA256File(artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sumsContent := h + "  app.deb\n"
+	sumsPath := filepath.Join(dir, "SHA256SUMS")
+	if err := os.WriteFile(sumsPath, []byte(sumsContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	e, err := openpgp.NewEntity("Upstream", "", "up@example.com", &packet.Config{
+		Algorithm: packet.PubKeyAlgoRSA,
+		RSABits:   3072,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AddSigningSubkey(&packet.Config{Algorithm: packet.PubKeyAlgoECDSA, Curve: packet.CurveNistP256}); err != nil {
+		t.Fatal(err)
+	}
+	var sigBuf bytes.Buffer
+	if err := openpgp.ArmoredDetachSign(&sigBuf, []*openpgp.Entity{e}, strings.NewReader(sumsContent), nil); err != nil {
+		t.Fatal(err)
+	}
+	sigPath := filepath.Join(dir, "SHA256SUMS.asc")
+	if err := os.WriteFile(sigPath, sigBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	keyfile := filepath.Join(dir, "signer.key")
+	var keyBuf bytes.Buffer
+	if err := e.Serialize(&keyBuf); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyfile, keyBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := t.TempDir()
+	if code, _, errs := runCLI("trust-key", "--config", cfg, keyfile); code != exitVerified {
+		t.Fatalf("trust-key failed: code=%d err=%s", code, errs)
+	}
+
+	primary := pgp.Fingerprint(e.PrimaryKey.Fingerprint)
+	code, out, _ := runCLI("verify", "--json", "--min-tier", "signed", "--key", primary,
+		"--config", cfg, "--sums", sumsPath, "--sig", sigPath, artifact)
+	if code != exitVerified {
+		t.Fatalf("primary fingerprint should accept a subkey signature, code=%d out=%s", code, out)
+	}
+	var res struct {
+		OK             bool   `json:"ok"`
+		KeyFingerprint string `json:"key_fingerprint"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !res.OK || res.KeyFingerprint != primary {
+		t.Fatalf("expected signed by primary %s, got %+v", primary, res)
+	}
+
+	// A wrong fingerprint refuses, and the reason points at the primary key.
+	wrong := strings.Repeat("A", 40)
+	code, out, _ = runCLI("verify", "--json", "--key", wrong,
+		"--config", cfg, "--sums", sumsPath, "--sig", sigPath, artifact)
+	if code != exitRefused {
+		t.Fatalf("wrong --key should refuse, code=%d out=%s", code, out)
+	}
+	var refused struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal([]byte(out), &refused); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !strings.Contains(refused.Reason, "primary key") {
+		t.Fatalf("refusal should mention the primary key, got %q", refused.Reason)
 	}
 }
 

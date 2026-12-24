@@ -96,6 +96,56 @@ func TestPresetsBaselineOutcomes(t *testing.T) {
 	}
 }
 
+// TestExplicitPinnedMinTierMatchesCLI pins the rule that `--crypto-policy strict`
+// with an explicitly passed `--min-tier pinned` accepts a hash-only result. The
+// CLI honors this via flagWasSet; the Live Verifier must agree so the browser
+// does not refuse what the CLI accepts.
+func TestExplicitPinnedMinTierMatchesCLI(t *testing.T) {
+	content := "payload"
+	pin := sha256Hex([]byte(content))
+	base := VerifyRequest{
+		FileName:     "app.bin",
+		FileText:     content,
+		PinnedHash:   pin,
+		MinTier:      "pinned",
+		CryptoPolicy: "strict",
+	}
+
+	// Implicit pinned (default, not passed): strict refuses a hash-only result.
+	if r := Verify(base); r.ExitCode != 2 || r.Result.Tier != verify.TierUnverified {
+		t.Fatalf("implicit pinned under strict should refuse, got exit=%d tier=%s", r.ExitCode, r.Result.Tier)
+	}
+
+	// Explicit pinned: strict accepts the pinned hash, matching the CLI.
+	explicit := base
+	explicit.MinTierSet = true
+	r := Verify(explicit)
+	if r.ExitCode != 0 || r.Result.Tier != verify.TierPinnedHash {
+		t.Fatalf("explicit pinned under strict should verify, got exit=%d tier=%s reason=%s", r.ExitCode, r.Result.Tier, r.Result.Reason)
+	}
+	if !strings.Contains(r.Command, "--min-tier pinned") {
+		t.Fatalf("command preview should show the explicit --min-tier pinned, got %q", r.Command)
+	}
+}
+
+// TestLoneSumsMatchesCLIWarning checks the playground mirrors the CLI: a sums
+// file without a signature is never treated as an anchor, and with a pin it
+// warns that only the pin was used.
+func TestLoneSumsMatchesCLIWarning(t *testing.T) {
+	content := "payload"
+	pin := sha256Hex([]byte(content))
+
+	lone := Verify(VerifyRequest{FileName: "a.bin", FileText: content, SumsText: pin + "  a.bin\n"})
+	if lone.ExitCode != 2 || !strings.Contains(lone.Result.Reason, "--sums/--sig") {
+		t.Fatalf("lone sums should refuse naming --sig, got exit=%d reason=%q", lone.ExitCode, lone.Result.Reason)
+	}
+
+	withPin := Verify(VerifyRequest{FileName: "a.bin", FileText: content, SumsText: pin + "  a.bin\n", PinnedHash: pin})
+	if withPin.ExitCode != 0 || !strings.Contains(withPin.Result.Warning, "verified against --hash only") {
+		t.Fatalf("expected pin-only warning, got exit=%d warning=%q", withPin.ExitCode, withPin.Result.Warning)
+	}
+}
+
 func TestTamperAndNoTrustRefusals(t *testing.T) {
 	m := presetMap(t)
 	base := m["signed-p384"]
