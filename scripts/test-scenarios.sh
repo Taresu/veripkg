@@ -585,6 +585,7 @@ scenario_A6() {
   run_cli verify --config "$cfg" --sums "$kdir/sums" "$BASE_ARTIFACT"
   expect_rc 2 "A6 sums without sig" || return 1
   expect_out_contains "UNVERIFIED" "A6 tier" || return 1
+  expect_out_contains "--sums/--sig" "A6 names the missing --sig" || return 1
 }
 
 scenario_A7() {

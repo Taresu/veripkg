@@ -52,6 +52,7 @@ type resultJSON struct {
 	HashAlgorithm      string `json:"hash_algorithm,omitempty"`
 	PostQuantum        bool   `json:"post_quantum,omitempty"`
 	CryptoAdvisory     string `json:"crypto_advisory,omitempty"`
+	Warning            string `json:"warning,omitempty"`
 	Reason             string `json:"reason"`
 }
 
@@ -69,6 +70,7 @@ func resultToJSON(r verify.Result) resultJSON {
 		HashAlgorithm:      r.HashAlgorithm,
 		PostQuantum:        r.PostQuantum,
 		CryptoAdvisory:     r.CryptoAdvisory,
+		Warning:            r.Warning,
 		Reason:             r.Reason,
 	}
 }
@@ -121,6 +123,9 @@ func report(w io.Writer, r verify.Result, asJSON bool) int {
 		}
 		if r.CryptoAdvisory != "" {
 			rows = append(rows, row{"note", p.yellow(r.CryptoAdvisory)})
+		}
+		if r.Warning != "" {
+			rows = append(rows, row{"warn", p.boldYellow(r.Warning)})
 		}
 		for i, rw := range rows {
 			branch := "├─"

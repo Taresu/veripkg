@@ -34,6 +34,10 @@ network timeout, invalid fingerprint format) return exit code `1`.
   `veripkg.json`.
 - When both `--sums`/`--sig` and `--hash` are provided, **both** checks must
   succeed.
+- A lone `--sums` without `--sig` is not an anchor. Alone it refuses with a
+  reason naming the missing `--sig`; with `--hash` it verifies on the pin and
+  reports a warning (`warn` row, `warning` in `--json`) that only `--hash` was
+  used, so the sums file is never mistaken for a check that ran.
 - `--min-tier signed` refuses any `VERIFIED (pinned hash)` outcome (exit `2`).
 - `--crypto-policy strict` and `pq` imply `--min-tier signed`: a pinned hash
   alone is refused (exit `2`, reason `crypto policy … requires a signed

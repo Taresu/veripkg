@@ -116,6 +116,7 @@ Full details (including the ProtonVPN bootstrap `.deb` case): [docs/SECURITY.md]
 <summary>Honest limitations &amp; invariants</summary>
 
 - **No silent downgrade:** a failed `--sums`/`--sig` verification always exits `2`, even if `--hash` or a manifest hash is present.
+- **Incomplete signed flags are named:** a lone `--sums` (no `--sig`) is never an anchor. On its own it refuses with a reason naming the missing `--sig`; combined with `--hash` it verifies on the pin but prints a `warn` row (and a `warning` field in `--json`) saying only `--hash` was used.
 - **No magic origin detection:** a `--hash` pin is only as trustworthy as where you obtained it; use `--min-tier signed` to forbid hash-only pins.
 - **Explicit cryptographic strength:** `openpgp/v2` rejects RSA < 2048, DSA, ElGamal, `secp256k1`, and MD5/SHA-1/RIPEMD-160. Results always display `alg` (e.g. `ecdsa-p256 / sha256`, `rsa-4096 / sha512`, `mldsa65-ed25519 / sha256`), and `--crypto-policy strict|pq` refuses weaker classical keys without falling back to `--hash` and, unless `--min-tier pinned` is given explicitly, also refuses hash-only results.
 - **RFC 9580 v6 post-quantum ready:** verifies 64-hex v6 keys and signatures using `ML-DSA-65+Ed25519`, `ML-DSA-87+Ed448`, and `SLH-DSA` natively without system `gpg`.

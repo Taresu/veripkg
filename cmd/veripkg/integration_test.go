@@ -133,6 +133,51 @@ func TestRefusalNoSource(t *testing.T) {
 	}
 }
 
+// TestIncompleteSignedFlagsAreNamed pins the warning for the two easy mistakes:
+// a lone --sums (no --sig) is not an anchor, and with --hash present the lone
+// sums file is ignored, so the result must say only --hash was consulted.
+func TestIncompleteSignedFlagsAreNamed(t *testing.T) {
+	f := newFixture(t)
+
+	// Lone --sums without --sig and no --hash: refusal that names the mistake.
+	code, out, _ := runCLI("verify", "--json", "--config", f.config, "--sums", f.sums, f.artifact)
+	if code != exitRefused {
+		t.Fatalf("lone --sums should refuse, code=%d out=%s", code, out)
+	}
+	var lone struct {
+		Warning string `json:"warning"`
+		Reason  string `json:"reason"`
+	}
+	if err := json.Unmarshal([]byte(out), &lone); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !strings.Contains(lone.Reason, "--sums/--sig") {
+		t.Fatalf("refusal reason should name the missing --sig, got %q", lone.Reason)
+	}
+
+	// Lone --sums with --hash: verifies on the pin, but warns the sums was ignored.
+	code, out, _ = runCLI("verify", "--json", "--config", f.config, "--sums", f.sums, "--hash", f.hash, f.artifact)
+	if code != exitVerified {
+		t.Fatalf("pinned hash should verify, code=%d out=%s", code, out)
+	}
+	var pinned struct {
+		OK      bool   `json:"ok"`
+		Warning string `json:"warning"`
+	}
+	if err := json.Unmarshal([]byte(out), &pinned); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !pinned.OK || !strings.Contains(pinned.Warning, "verified against --hash only") {
+		t.Fatalf("expected warning that only --hash was used, got %+v", pinned)
+	}
+
+	// The same mistake surfaces in the human-readable tree as a warn row.
+	_, human, _ := runCLI("verify", "--config", f.config, "--sums", f.sums, "--hash", f.hash, f.artifact)
+	if !strings.Contains(human, "warn") || !strings.Contains(human, "verified against --hash only") {
+		t.Fatalf("human output should show the warning, got:\n%s", human)
+	}
+}
+
 func TestTamperedFileFailsSigned(t *testing.T) {
 	f := newFixture(t)
 	runCLI("trust-key", "--config", f.config, f.keyfile)

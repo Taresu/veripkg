@@ -128,6 +128,24 @@ func TestExplicitPinnedMinTierMatchesCLI(t *testing.T) {
 	}
 }
 
+// TestLoneSumsMatchesCLIWarning checks the playground mirrors the CLI: a sums
+// file without a signature is never treated as an anchor, and with a pin it
+// warns that only the pin was used.
+func TestLoneSumsMatchesCLIWarning(t *testing.T) {
+	content := "payload"
+	pin := sha256Hex([]byte(content))
+
+	lone := Verify(VerifyRequest{FileName: "a.bin", FileText: content, SumsText: pin + "  a.bin\n"})
+	if lone.ExitCode != 2 || !strings.Contains(lone.Result.Reason, "--sums/--sig") {
+		t.Fatalf("lone sums should refuse naming --sig, got exit=%d reason=%q", lone.ExitCode, lone.Result.Reason)
+	}
+
+	withPin := Verify(VerifyRequest{FileName: "a.bin", FileText: content, SumsText: pin + "  a.bin\n", PinnedHash: pin})
+	if withPin.ExitCode != 0 || !strings.Contains(withPin.Result.Warning, "verified against --hash only") {
+		t.Fatalf("expected pin-only warning, got exit=%d warning=%q", withPin.ExitCode, withPin.Result.Warning)
+	}
+}
+
 func TestTamperAndNoTrustRefusals(t *testing.T) {
 	m := presetMap(t)
 	base := m["signed-p384"]

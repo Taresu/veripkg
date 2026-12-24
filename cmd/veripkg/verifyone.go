@@ -59,13 +59,18 @@ func verifyOne(ctx context.Context, in verifyInput) (verify.Result, error) {
 
 	hasSigned := in.sumsRef != "" && in.sigRef != ""
 	hasPin := in.hash != ""
+	hasHalfSigned := (in.sumsRef != "") != (in.sigRef != "")
 
 	if !hasSigned && !hasPin {
+		reason := "no trusted source given; pass --sums with --sig, or --hash"
+		if hasHalfSigned {
+			reason = verify.IncompleteSignedHint
+		}
 		return verify.Result{
 			Tier:       verify.TierUnverified,
 			File:       path,
 			ActualHash: actual,
-			Reason:     "no trusted source given; pass --sums with --sig, or --hash",
+			Reason:     reason,
 		}, nil
 	}
 
@@ -94,6 +99,11 @@ func verifyOne(ctx context.Context, in verifyInput) (verify.Result, error) {
 	}
 
 	r := verify.PinnedHash(path, actual, in.hash)
+	if hasHalfSigned {
+		// A lone sums file was ignored: --hash decided the result. Say so, so the
+		// user does not think the sums file was consulted.
+		r.Warning = verify.IncompleteSignedHint + "; verified against --hash only"
+	}
 	return verify.EnforcePolicyMinTier(r, in.minTier, in.minTierSet, in.cryptoPolicy), nil
 }
 
