@@ -42,8 +42,11 @@ if [[ -n "$version" && ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
   exit 1
 fi
 
-if [[ -n "$version" ]] && [[ "$exact" != true ]] && [[ -n "$(git status --porcelain -- . ":!$INDEX")" ]]; then
-  echo "Uncommitted changes outside $INDEX; not stamping $version (tree does not match the tag)." >&2
+# Only tracked modifications count. Untracked files are build artifacts: the
+# Cloudflare action installs wrangler with `npm i` in the repo root, which
+# creates package.json, package-lock.json and node_modules/ on every deploy.
+if [[ -n "$version" ]] && [[ "$exact" != true ]] && [[ -n "$(git status --porcelain --untracked-files=no -- . ":!$INDEX")" ]]; then
+  echo "Tracked files other than $INDEX are modified; not stamping $version (tree does not match the tag)." >&2
   version=""
 fi
 
