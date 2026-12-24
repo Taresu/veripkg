@@ -52,6 +52,7 @@ type VerifyRequest struct {
 	RequiredKey      string `json:"required_key"`
 	PinnedHash       string `json:"pinned_hash"`
 	MinTier          string `json:"min_tier"`
+	MinTierSet       bool   `json:"min_tier_set"` // --min-tier given explicitly (the CLI honors explicit "pinned")
 	CryptoPolicy     string `json:"crypto_policy"`
 }
 
@@ -212,9 +213,10 @@ func Verify(req VerifyRequest) VerifyResponse {
 	if err != nil {
 		return operationalError(resp, fileName, actual, err)
 	}
-	// Mirror the CLI command preview, which omits the default --min-tier pinned:
-	// only a non-default tier counts as an explicit choice.
-	minTierSet := minTier != verify.TierPinnedHash
+	// Match the CLI: `--min-tier pinned` counts as explicit only when the caller
+	// says so (the CLI uses flagWasSet), so strict/pq plus an explicit pinned
+	// tier accepts a hash-only result in both the CLI and the Live Verifier.
+	minTierSet := req.MinTierSet || minTier != verify.TierPinnedHash
 
 	var reqFpr string
 	if strings.TrimSpace(req.RequiredKey) != "" {
@@ -384,7 +386,7 @@ func toResultJSON(r verify.Result) ResultJSON {
 
 func buildCommandPreview(req VerifyRequest, fileName string) string {
 	parts := []string{"veripkg verify", fileName}
-	if t := strings.TrimSpace(req.MinTier); t != "" && t != "pinned" {
+	if t := strings.TrimSpace(req.MinTier); t != "" && (t != "pinned" || req.MinTierSet) {
 		parts = append(parts, "--min-tier", t)
 	}
 	if p := strings.TrimSpace(req.CryptoPolicy); p != "" && p != "standard" {

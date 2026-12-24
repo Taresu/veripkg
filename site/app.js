@@ -101,7 +101,11 @@
     lastResponse: null,
     lastElapsedMs: 0,
     debounceTimer: null,
-    dirty: false // true once the visitor tampers with or edits the scenario
+    dirty: false, // true once the visitor tampers with or edits the scenario
+    // True once the visitor picks --min-tier themselves. The CLI only treats
+    // "pinned" as explicit when the flag is passed, so the preview and the
+    // verdict must know the difference.
+    minTierTouched: false
   };
 
   // Shows a loading or error state in the verdict area. Once the engine is
@@ -245,6 +249,7 @@
     if (keyEl) { keyEl.value = preset.public_key_armored || ""; }
     if (trustEl) { trustEl.checked = !!preset.trust_key; }
     if (minTierEl) { minTierEl.value = preset.min_tier || "pinned"; }
+    pgState.minTierTouched = false;
     if (policyEl) { policyEl.value = preset.crypto_policy || "standard"; }
     if (usePinEl) { usePinEl.checked = Boolean(preset.pinned_hash); }
     if (clearFileBtn) { clearFileBtn.setAttribute("hidden", ""); }
@@ -304,6 +309,7 @@
       trust_key: trustEl ? trustEl.checked : false,
       pinned_hash: pinnedHash,
       min_tier: minTierEl ? minTierEl.value : "pinned",
+      min_tier_set: pgState.minTierTouched,
       crypto_policy: policyEl ? policyEl.value : "standard"
     };
 
@@ -656,6 +662,9 @@
       if (el) {
         el.addEventListener("change", function () {
           pgState.dirty = true;
+          if (id === "pg-min-tier") {
+            pgState.minTierTouched = true;
+          }
           if (pgState.engineStatus === "ready") {
             runPlaygroundVerify();
           } else {
