@@ -7,12 +7,6 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
-### Fixed
-- **Site deploys apply the version stamp again.** The Cloudflare action installs wrangler with `npm i` in the repo root, leaving `package.json`, `package-lock.json` and `node_modules/` untracked. The stamp's dirty-tree guard counted untracked files, so every deploy skipped and the page served "latest". The guard now counts only tracked modifications.
-
-### Changed
-- **Removed `site/.nojekyll`**, an empty GitHub Pages leftover nothing reads now that the Worker serves `site/` directly.
-
 ---
 
 ## [v0.6.0] - 2026-12-24
@@ -20,6 +14,7 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 **One parseable JSON document per invocation, honest handling of an incomplete `--sums`/`--sig` pair, and a release you can verify with veripkg itself.** Manifest re-checks no longer emit concatenated JSON, a lone `--sums` says it was ignored instead of silently falling through to `--hash`, the Live Verifier matches the CLI on an explicit `--min-tier pinned`, and releases can carry a signed `SHA256SUMS` when the maintainer key is configured.
 
 ### Fixed
+- **Site deploys apply the version stamp again.** The Cloudflare action installs wrangler with `npm i` in the repo root, leaving `package.json`, `package-lock.json` and `node_modules/` untracked. The stamp's dirty-tree guard counted untracked files, so every deploy skipped and the page served "latest". The guard now counts only tracked modifications.
 - **`verify --json` in manifest mode now emits one JSON document.** Re-checking `veripkg.json` used to print one object per entry concatenated together, which no standard parser accepts. It now prints a single object with `manifest`, `entries`, `errors`, and `summary`, so wrappers and agents can decode stdout with one `json.Decode`/`JSON.parse`. A single-file `verify --json <file>` still prints the bare result object.
 - **A lone `--sums` is no longer silent.** Passing `--sums` without `--sig` used to fall through to `--hash` (or refuse with a generic message) as if the sums file had been consulted. Alone it now refuses with a reason naming the missing `--sig`; with `--hash` it verifies on the pin and prints a `warn` row (`warning` in `--json`) that only `--hash` was used. Same behavior in the Live Verifier.
 - **Live Verifier matches the CLI for an explicit `--min-tier pinned`.** The playground treated `pinned` as the default tier, so `--crypto-policy strict` plus `--min-tier pinned` and a hash refused in the browser while the CLI accepted it. Both now honor an explicit `pinned` choice (the playground gained a `min_tier_set` request field), and the command preview shows `--min-tier pinned` when it was chosen.
@@ -36,6 +31,7 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ### Changed (site)
 - **Automatic deploys:** a new `Deploy site` workflow deploys the Worker on every push to `main` that touches `site/`, the WebAssembly engine (`cmd/veripkg-wasm`, `internal/playground`), its dependencies, the build/stamp scripts, or `wrangler.jsonc`, and can be run by hand. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets.
+- **Removed `site/.nojekyll`**, an empty GitHub Pages leftover nothing reads now that the Worker serves `site/` directly.
 - **No hardcoded release tag:** `site/index.html` now carries a `data-veripkg-version` placeholder instead of a fixed tag. `scripts/stamp-site.sh` fills it from the git tag during `wrangler deploy`, so the install snippet points at the released version. On `main` (no tag on HEAD) it falls back to the newest reachable tag. The stamp is idempotent, skips when the checkout has uncommitted changes outside `site/index.html`, and clears the attribute so the page shows "latest" when there is no tag at all.
 - **HSTS:** the Cloudflare Worker now sends `Strict-Transport-Security: max-age=31536000; includeSubDomains` on HTTPS responses (and not over plain HTTP, so `wrangler dev` is unaffected).
 - **Calmer Live Verifier:** one scenario selector, a large verdict (tier, exit code, reason) as the focal point, and "Change 1 byte / Edit the checksum / Corrupt the signature" as the main actions; inputs and flags move into a collapsed "Edit inputs and flags" panel. Green is reserved for `VERIFIED`, monospace for real commands and hashes, and the hero drops the duplicate tech row and GitHub button. Fixes a "Loading WASM..." button that stayed visible after the engine loaded, and the mobile header wrapping onto three lines.
