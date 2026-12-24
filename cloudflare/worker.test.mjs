@@ -67,6 +67,23 @@ test('serves root HTML, stylesheets, WASM runtime, robots.txt, and sitemap.xml w
   assert.deepEqual(seenPaths, ['/', '/styles.css', '/wasm_exec.js', '/veripkg.wasm', '/robots.txt', '/sitemap.xml']);
 });
 
+test('sends HSTS over HTTPS and omits it over plain HTTP', async () => {
+  const hsts = 'max-age=31536000; includeSubDomains';
+
+  for (const pathname of ['/', '/index.html', '/veripkg/x', '/missing-dotfile']) {
+    const { env } = createEnv();
+    const secure = await worker.fetch(new Request(`${CANONICAL_ORIGIN}${pathname}`), env);
+    assert.equal(secure.headers.get('strict-transport-security'), hsts, `${pathname} over https must set HSTS`);
+  }
+
+  // Plain HTTP (e.g. `wrangler dev`) must not pin HSTS in the browser.
+  const { env } = createEnv();
+  const insecure = await worker.fetch(new Request(`http://localhost:8787/`), env);
+  assert.equal(insecure.status, 200);
+  assert.equal(insecure.headers.get('strict-transport-security'), null);
+  assertSecurityHeaders(insecure);
+});
+
 test('redirects /index.html canonically to /', async () => {
   const { env, seenPaths } = createEnv();
   const response = await worker.fetch(new Request(`${CANONICAL_ORIGIN}/index.html`), env);
