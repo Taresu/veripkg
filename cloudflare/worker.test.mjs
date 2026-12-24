@@ -121,7 +121,7 @@ test('rejects non-GET/HEAD requests with 405 and security headers', async () => 
 
 test('blocks dotfiles, encoded path traversal, and malformed percent-encoding before touching ASSETS', async () => {
   const cases = [
-    ['/.nojekyll', 404],
+    ['/.well-known/security.txt', 404],
     ['/.git/config', 404],
     ['/..%2fgo.mod', 404],
     ['/%2e%2e%2fgo.mod', 404],
