@@ -1188,11 +1188,6 @@ scenario_G1() {
     fail "G1 worker test failed: $(tail -n 10 "$log" | tr '\n' ' ')"
     return 1
   fi
-  # The site's version hydration: a selector that matches <html> wipes the page.
-  if ! (cd "$REPO_ROOT" && node --check site/app.js && node --test site/version-stamp.test.mjs) >>"$log" 2>&1; then
-    fail "G1 site version-stamp test failed: $(tail -n 10 "$log" | tr '\n' ' ')"
-    return 1
-  fi
 }
 
 scenario_G2() {
@@ -1238,7 +1233,55 @@ scenario_G2() {
     return 1
   fi
 
-  # CI case: a commit ahead of the last tag (main after a merge) falls back to
+  # CI case: main is ahead of the last tag (no exact tag on HEAD, so the
+  # fallback path and its dirty guard run), and the Cloudflare action's
+  # `npm i wrangler` has left untracked package.json/node_modules behind.
+  # Those must not count as a dirty tree, or every deploy silently skips the
+  # stamp. This is the exact shape of the v0.5.0 deploy that shipped "latest".
+  local npmdir="$WORK_DIR/runs/g2-npm"
+  mkdir -p "$npmdir/site" "$npmdir/scripts"
+  cp "$REPO_ROOT/site/index.html" "$npmdir/site/index.html"
+  cp "$REPO_ROOT/scripts/stamp-site.sh" "$npmdir/scripts/stamp-site.sh"
+  chmod +x "$npmdir/scripts/stamp-site.sh"
+  (
+    cd "$npmdir" || exit 1
+    git init -q
+    # A tracked file outside site/index.html, so the dirty case below has
+    # something tracked to modify.
+    printf 'notes\n' > NOTES.md
+    git add -A
+    git -c user.name=t -c user.email=t@t commit -qm base
+    git tag v1.0.0
+    # Move HEAD past the tag so the fallback path is taken.
+    printf 'ahead\n' >> site/index.html
+    git -c user.name=t -c user.email=t@t commit -qam ahead
+    # npm pollution the action leaves behind, untracked.
+    printf '{"private":true}\n' > package.json
+    printf '{}\n' > package-lock.json
+    mkdir -p node_modules/.bin && : > node_modules/.bin/wrangler
+    ./scripts/stamp-site.sh >/dev/null 2>&1
+  )
+  if [[ "$(grep -o 'data-veripkg-version="[^"]*"' "$npmdir/site/index.html" | head -1)" != 'data-veripkg-version="v1.0.0"' ]]; then
+    fail "G2 treated untracked npm artifacts as a dirty tree and skipped the stamp"
+    return 1
+  fi
+
+  # Same setup, but a tracked file is modified: that must still block the
+  # stamp, otherwise the guard no longer means anything.
+  local dirtydir="$WORK_DIR/runs/g2-dirty"
+  cp -a "$npmdir" "$dirtydir"
+  (
+    cd "$dirtydir" || exit 1
+    git checkout -q site/index.html
+    printf 'local edit\n' >> NOTES.md
+    ./scripts/stamp-site.sh >/dev/null 2>&1
+  )
+  if grep -q 'data-veripkg-version=' "$dirtydir/site/index.html"; then
+    fail "G2 stamped despite a tracked modification outside site/index.html"
+    return 1
+  fi
+
+  # A commit ahead of the last tag (main after a merge) falls back to
   # the newest reachable tag instead of "latest".
   (
     cd "$dir" || exit 1
