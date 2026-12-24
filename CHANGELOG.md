@@ -7,13 +7,18 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+---
+
+## [v0.6.0] - 2026-12-24
+
+**One parseable JSON document per invocation, honest handling of an incomplete `--sums`/`--sig` pair, and a release you can verify with veripkg itself.** Manifest re-checks no longer emit concatenated JSON, a lone `--sums` says it was ignored instead of silently falling through to `--hash`, the Live Verifier matches the CLI on an explicit `--min-tier pinned`, and releases can carry a signed `SHA256SUMS` when the maintainer key is configured.
+
 ### Fixed
-- **`--key` documents and reports the primary key.** `--key` and `--expect-fingerprint` match the signer's primary-key fingerprint even when a signing subkey made the signature. The help text and the mismatch reason now say so ("pass the signer primary-key fingerprint, not a subkey"), and a test proves a subkey signature is accepted with the primary fingerprint.
-- **`veripkg keys` rejects stray arguments.** It used to accept and silently ignore any positional argument; it now exits `1` with a clear message, so a typo like `keys <fingerprint>` is not mistaken for a successful listing.
-- **A lone `--sums` is no longer silent.** Passing `--sums` without `--sig` used to fall through to `--hash` (or refuse with a generic message) as if the sums file had been consulted. Alone it now refuses with a reason naming the missing `--sig`; with `--hash` it verifies on the pin and prints a `warn` row (`warning` in `--json`) that only `--hash` was used. Same behavior in the Live Verifier.
-- **`SECURITY.md` supported versions:** now lists `0.5.x` (was `0.4.x`).
-- **Live Verifier matches the CLI for an explicit `--min-tier pinned`.** The playground treated `pinned` as the default tier, so `--crypto-policy strict` plus `--min-tier pinned` and a hash refused in the browser while the CLI accepted it. Both now honor an explicit `pinned` choice (the playground gained a `min_tier_set` request field), and the command preview shows `--min-tier pinned` when it was chosen.
 - **`verify --json` in manifest mode now emits one JSON document.** Re-checking `veripkg.json` used to print one object per entry concatenated together, which no standard parser accepts. It now prints a single object with `manifest`, `entries`, `errors`, and `summary`, so wrappers and agents can decode stdout with one `json.Decode`/`JSON.parse`. A single-file `verify --json <file>` still prints the bare result object.
+- **A lone `--sums` is no longer silent.** Passing `--sums` without `--sig` used to fall through to `--hash` (or refuse with a generic message) as if the sums file had been consulted. Alone it now refuses with a reason naming the missing `--sig`; with `--hash` it verifies on the pin and prints a `warn` row (`warning` in `--json`) that only `--hash` was used. Same behavior in the Live Verifier.
+- **Live Verifier matches the CLI for an explicit `--min-tier pinned`.** The playground treated `pinned` as the default tier, so `--crypto-policy strict` plus `--min-tier pinned` and a hash refused in the browser while the CLI accepted it. Both now honor an explicit `pinned` choice (the playground gained a `min_tier_set` request field), and the command preview shows `--min-tier pinned` when it was chosen.
+- **`veripkg keys` rejects stray arguments.** It used to accept and silently ignore any positional argument; it now exits `1` with a clear message, so a typo like `keys <fingerprint>` is not mistaken for a successful listing.
+- **`--key` documents and reports the primary key.** `--key` and `--expect-fingerprint` match the signer's primary-key fingerprint even when a signing subkey made the signature. The help text and the mismatch reason now say so ("pass the signer primary-key fingerprint, not a subkey"), and a test proves a subkey signature is accepted with the primary fingerprint.
 
 ### Added
 - **Optional signed releases:** when the `RELEASE_GPG_PRIVATE_KEY` and `RELEASE_GPG_KEY_FINGERPRINT` secrets are set, the release workflow now publishes `SHA256SUMS.asc` and `RELEASE_KEY.asc`, so the release can be verified with `veripkg verify --min-tier signed` instead of only `gh attestation verify`. Without the secrets the release is attestation-only, unchanged.
@@ -21,9 +26,10 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 ### Changed
 - **Site deploys:** `wrangler deploy` now rebuilds the Live Verifier WebAssembly engine automatically, so the site can no longer ship without it or with a stale one. The GitHub Pages copy (which lacked the engine) was retired; the site is served only from `https://veripkg.thales-salata.dev/`.
 - CLI messages no longer use em dashes (for example, the revocation reason is now `signing key or subkey has been REVOKED; do not trust this file`).
+- **`SECURITY.md` supported versions:** now lists `0.6.x` (was `0.5.x`).
 
 ### Changed (site)
-- **No hardcoded release tag:** `site/index.html` now carries a `data-veripkg-version` placeholder instead of `v0.5.0`. `scripts/stamp-site.sh` fills it from the git tag during `wrangler deploy`, so the install snippet always points at the version being deployed (the page shows "latest" when there is no tag).
+- **No hardcoded release tag:** `site/index.html` now carries a `data-veripkg-version` placeholder instead of a fixed tag. `scripts/stamp-site.sh` fills it from the git tag during a manual `wrangler deploy` (there is no deploy workflow), so the install snippet points at the version being deployed. The stamp is idempotent, skips when the checkout has uncommitted changes outside `site/index.html`, and clears the attribute so the page shows "latest" when there is no tag.
 - **HSTS:** the Cloudflare Worker now sends `Strict-Transport-Security: max-age=31536000; includeSubDomains` on HTTPS responses (and not over plain HTTP, so `wrangler dev` is unaffected).
 - **Calmer Live Verifier:** one scenario selector, a large verdict (tier, exit code, reason) as the focal point, and "Change 1 byte / Edit the checksum / Corrupt the signature" as the main actions; inputs and flags move into a collapsed "Edit inputs and flags" panel. Green is reserved for `VERIFIED`, monospace for real commands and hashes, and the hero drops the duplicate tech row and GitHub button. Fixes a "Loading WASM..." button that stayed visible after the engine loaded, and the mobile header wrapping onto three lines.
 
@@ -31,6 +37,7 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 - **Why it exists:** the site and README now explain why package managers can't check files you download yourself (install scripts, bootstrap packages, release tarballs), with two real incidents (Codecov 2021, Linux Mint 2016), and make a clearer case for using veripkg with AI agents.
 - README now covers the Live Verifier (updated for the redesigned flow), the exit-code contract (including `1`), OpenPGP v5 key limitations, refusal-reason guarantees, and a development/testing/release section.
 - Site copy matches: `keys` subkeys, strict/pq signature requirement, RIPEMD-160 rejection, v5 key caveat, refusal-reason guarantee, and links to Test Scenarios, Changelog, and Contributing.
+- Scenario suite grew to 44 (new `G2` covers the site version stamp).
 
 ---
 
@@ -157,7 +164,8 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 - Pure-Go detached OpenPGP verification (`internal/pgp`), explicit fingerprint keystore (`internal/keystore`), `SHA256SUMS` parser (`internal/sumsfile`), bounded fetcher (`internal/fetcher`), SHA-256 hasher (`internal/hasher`), and `veripkg.json` manifest (`internal/manifest`).
 - Initial CLI subcommands (`verify`, `pin`, `trust-key`, `keys`), in-process CLI integration tests, and automated CI + release workflows.
 
-[Unreleased]: https://github.com/Taresu/veripkg/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Taresu/veripkg/compare/v0.6.0...HEAD
+[v0.6.0]: https://github.com/Taresu/veripkg/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/Taresu/veripkg/compare/v0.4.0...v0.5.0
 [v0.4.0]: https://github.com/Taresu/veripkg/compare/v0.3.0...v0.4.0
 [v0.3.0]: https://github.com/Taresu/veripkg/compare/v0.2.0...v0.3.0
