@@ -1233,6 +1233,23 @@ scenario_G2() {
     return 1
   fi
 
+  # CI case: a commit ahead of the last tag (main after a merge) falls back to
+  # the newest reachable tag instead of "latest".
+  (
+    cd "$dir" || exit 1
+    git init -q
+    git add -A
+    git -c user.name=t -c user.email=t@t commit -qm base
+    git tag v1.0.0
+    echo change >> site/index.html
+    git -c user.name=t -c user.email=t@t commit -qam ahead
+    ./scripts/stamp-site.sh >/dev/null 2>&1
+  )
+  if [[ "$(grep -o 'data-veripkg-version="[^"]*"' "$dir/site/index.html" | head -1)" != 'data-veripkg-version="v1.0.0"' ]]; then
+    fail "G2 did not fall back to the newest tag when HEAD is ahead of it"
+    return 1
+  fi
+
   # A non-semver version is refused rather than shipped.
   if ( cd "$dir" && VERIPKG_VERSION=not-a-version ./scripts/stamp-site.sh >/dev/null 2>&1 ); then
     fail "G2 accepted a non-semver version"
