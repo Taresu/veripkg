@@ -15,8 +15,6 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ### Changed
 - **Site deploys:** `wrangler deploy` now rebuilds the Live Verifier WebAssembly engine automatically, so the site can no longer ship without it or with a stale one. The GitHub Pages copy (which lacked the engine) was retired; the site is served only from `https://veripkg.thales-salata.dev/`.
-
-### Changed
 - CLI messages no longer use em dashes (for example, the revocation reason is now `signing key or subkey has been REVOKED; do not trust this file`).
 
 ### Changed (site)
