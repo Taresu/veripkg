@@ -7,6 +7,9 @@ and this project adheres strictly to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- **Scenario G2 now actually exercises the stamp's dirty guard.** Its first version ran with an exact tag on HEAD, so the guard never ran and the test passed even against the buggy script. It now runs with HEAD ahead of the tag, the layout `main` actually has, so a regression in the untracked-files handling fails the suite.
+
 ---
 
 ## [v0.6.0] - 2026-12-24

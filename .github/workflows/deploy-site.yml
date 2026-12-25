@@ -41,9 +41,15 @@ jobs:
           cache: true
 
       # The Live Verifier runs the pure-Go engine in the browser, so a broken
-      # engine must fail before it reaches the site.
-      - name: Test
-        run: go test ./internal/... ./cmd/veripkg-wasm/...
+      # engine must fail before it reaches the site. Test the engine's library
+      # packages (cmd/veripkg-wasm is js/wasm-only and has no tests); CI covers
+      # the rest of the module.
+      - name: Test engine
+        run: go test ./internal/playground/ ./internal/verify/ ./internal/pgp/ ./internal/sumsfile/
+
+      # Catches a broken main.go before wrangler tries to build it.
+      - name: Build WASM
+        run: GOOS=js GOARCH=wasm go build -o /dev/null ./cmd/veripkg-wasm
 
       # A stamped page that renders blank must not reach the site.
       - name: Render the stamped site in Chrome
